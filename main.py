@@ -1,0 +1,104 @@
+import argparse
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+import requests
+
+
+def checkComb(pass_input: str):
+    """
+    Checks the proxynova comb api
+
+    Args:
+        str: An input to check against the api
+    
+    Returns:
+        int: The matches containing the exact same string and the ones that the string is a part of
+    """
+
+    response = requests.get(
+        "https://api.proxynova.com/comb",
+        params={"query": pass_input, "start": 0, "limit": 15},
+        timeout=10,
+    )
+    response.raise_for_status()
+
+    lines = response.json()["lines"]
+    exact_matches = sum(line == pass_input for line in lines)
+    near_matches = sum(
+        line != pass_input and pass_input in line
+        for line in lines
+    )
+
+    return exact_matches, near_matches
+
+def checkHIBP(pass_input: str):
+    """
+    Checks the HaveIBeenPwned passwords api
+
+    Args:
+        str: An input to check against the api
+    
+    Returns:
+        int: The amount of matches
+    """
+
+    sha1_hash = hashlib.sha1(pass_input.encode("utf-8")).hexdigest().upper()
+    prefix = sha1_hash[:5]
+    suffix = sha1_hash[5:]
+    response = requests.get(
+        f"https://api.pwnedpasswords.com/range/{prefix}",
+        timeout=10,
+    )
+    response.raise_for_status()
+
+    for line in response.text.splitlines():
+        split_line = line.split(":")
+        if split_line[0] == suffix:
+            return int(split_line[1])
+
+    return 0
+
+
+
+def main():
+    """
+    Main function that handles the script,
+
+    It takes user input and sends it to the api functions
+    
+    """
+
+    # Parses the arguments
+    offline = False
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
+    offline = args.offline
+    pass_input = input("Enter the password, email or username to be checked: ")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        comb_future = executor.submit(checkComb, pass_input)
+        hibp_future = executor.submit(checkHIBP, pass_input)
+
+        comb_matches = {}
+        comb_matches["exact"], comb_matches["near"] = comb_future.result()
+        HIBP_matches = hibp_future.result()
+
+
+    print("\nCheck results")
+    print("-" * 30)
+    print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
+    print(f"{'COMB close matches':20}: {comb_matches['near']}")
+    print(f"{'HIBP occurrences':20}: {HIBP_matches}")
+
+
+
+
+
+
+
+
+
+
+if __name__ == "__main__":
+    main()
