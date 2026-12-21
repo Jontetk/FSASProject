@@ -70,31 +70,50 @@ def main():
 
     # Parses the arguments
     offline = False
+    no_comb = False 
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--no-comb", action="store_true",)
     args = parser.parse_args()
     offline = args.offline
+    no_comb = args.no_comb
+
+    if not offline and not no_comb:
+        print(
+            "WARNING: the COMB check sends your input to the API in plaintext \n"
+            "         Never enter a password you currently use anywhere.\n"
+            "         Use --offline or --no-comb to disable the COMB check."
+        )
+
     pass_input = input("Enter the password, email or username to be checked: ")
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        comb_future = executor.submit(checkComb, pass_input)
-        hibp_future = executor.submit(checkHIBP, pass_input)
+    if not offline:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            comb_future = None
+            if not no_comb:
+                comb_future = executor.submit(checkComb, pass_input)
 
-        comb_matches = {}
-        comb_matches["exact"], comb_matches["near"] = comb_future.result()
-        HIBP_matches = hibp_future.result()
+            hibp_future = executor.submit(checkHIBP, pass_input)
+            comb_matches = {}
+            if comb_future is not None:
+                comb_matches["exact"], comb_matches["near"] = comb_future.result()
+            HIBP_matches = hibp_future.result()
 
 
-    print("\nCheck results")
-    print("-" * 30)
-    print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
-    print(f"{'COMB close matches':20}: {comb_matches['near']}")
-    print(f"{'HIBP occurrences':20}: {HIBP_matches}")
-    print()
-    print("COMB looks at the first 15 lines returned by the API:")
-    print("  exact: the whole 'email:password' line equals the input")
-    print("  close: the input appears somewhere in the line")
-    print("HIBP counts breaches where the checked password was exposed.")
+        print("\nCheck results")
+        print("-" * 30)
+        if not offline:
+            if not no_comb:
+                print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
+                print(f"{'COMB close matches':20}: {comb_matches['near']}")
+            print(f"{'HIBP occurrences':20}: {HIBP_matches}")
+        print()
+        if not offline:
+            if not no_comb:
+                print("COMB looks at the first 15 lines returned by the API:")
+                print("  exact: the whole 'email:password' line equals the input")
+                print("  close: the input appears somewhere in the line")
+            print("HIBP counts breaches where the checked password was exposed.")
 
 
 
