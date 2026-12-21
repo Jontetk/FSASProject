@@ -90,6 +90,11 @@ def main():
     print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
     print(f"{'COMB close matches':20}: {comb_matches['near']}")
     print(f"{'HIBP occurrences':20}: {HIBP_matches}")
+    print()
+    print("COMB looks at the first 15 lines returned by the API:")
+    print("  exact: the whole 'email:password' line equals the input")
+    print("  close: the input appears somewhere in the line")
+    print("HIBP counts breaches where the checked password was exposed.")
 
 
 
