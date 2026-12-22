@@ -19,6 +19,7 @@ Single-module script, no packages, no build step, no tests, no linter/formatter 
 | `README.md` | Project description: features, requirements, setup, usage and how it works |
 | `LICENSE` | MIT license |
 | `.gitignore` | Ignores `.venv/*` |
+| `.github/skills/commit-push-pr/` | Agent skill: commit/push/PR workflow + PR body template |
 
 ## Setup and running
 
@@ -101,3 +102,7 @@ parsing) with mocked responses rather than hitting live APIs.
 - Do not spend time on git bookkeeping (`git status`, `git log`, verifying the branch or
   that the working tree is up to date). Assume you are already on the correct topic branch
   at the latest commit, and only use git when asked to commit, branch, or open a PR.
+- When committing and opening a PR, follow the `commit-push-pr` skill in
+  `.github/skills/commit-push-pr/`: branch naming, commit message style, the `Co-authored-by`
+  trailer for agent-authored commits, the PR body template in `pr-template.md`, and the note in
+  the PR body recording that the `commit-push-pr` skill was used.
