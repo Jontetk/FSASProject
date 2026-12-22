@@ -48,6 +48,10 @@ neither, the default is decided from the diff (see step 4).
    `__pycache__/`, scratch files, or real passwords/personal data used for manual tests.
 3. Never put secrets or API keys in the commit - none of the APIs used here need any.
 4. If the work closes or answers an existing issue, note the issue number for `Closes #N`.
+5. Read the PR body's source of truth from the branch diff, not from the session: `git diff
+   main...HEAD` (and `git diff main...HEAD --stat`). Anything that only existed while building this
+   branch - a value written and then corrected, a renamed file, an intermediate commit - was never
+   on `main` and is not part of the change.
 
 ## 1. Branch
 
@@ -107,10 +111,16 @@ Title: same style as the commit summary - short, past tense, no prefix
 Body: fill in [pr-template.md](./pr-template.md). Keep the section order, drop sections that do
 not apply, and keep the `# Add <thing>` opening heading. Rules for each section:
 
-- **Summary** - 1-3 sentences in prose: what the PR adds/changes and why. Put `Closes #N` /
-  `This closes #6` here when an issue is involved.
+- **Summary** - 1-3 sentences in prose: what the PR adds/changes and why, written from the merged
+  result rather than the development path. Put `Closes #N` / `This closes #6` here when an issue is
+  involved.
 - **Changes** - bullet list of what changed, one bullet per user-visible or file-level change,
-  sub-bullets for details inside one file. It must match the diff.
+  sub-bullets for details inside one file. It must match `git diff main...HEAD`: describe the final
+  state of each file relative to `main`, never the steps taken to get there. Development history
+  inside the branch is not a change - do not mention intermediate commits, files renamed mid-branch,
+  or a value that was written and then corrected before the PR, because none of it was ever on
+  `main`. State the resulting convention instead: "argument-hint is quoted so it parses as a YAML
+  scalar", not "the previous unquoted value broke the skill".
 - **Behavior** - only for code changes that alter how the script runs. Numbered list of the runtime
   flow, as in #2 and #10 ("The script now: 1. Parses ... 2. Prints ...").
 - **AI usage / Authorship** - always required for a PR created by this skill, and whenever AI/agent
@@ -168,6 +178,7 @@ that could not be run because it needs network access).
 - [ ] Only intended files staged; no venv, cache, secrets or real credentials
 - [ ] Commit message is a short past-tense summary, plus `Co-authored-by` trailer when agent-authored
 - [ ] Body from [pr-template.md](./pr-template.md), inapplicable sections removed
+- [ ] Summary and Changes describe the final state versus `main` only - no intra-branch fixes or intermediate commits
 - [ ] `Closes #N` present when an issue is involved
 - [ ] Authorship section used (AI usage only with `--ai-usage` or on a mixed branch), honest and specific, and states that the `commit-push-pr` skill was used
 - [ ] Testing section lists commands actually run

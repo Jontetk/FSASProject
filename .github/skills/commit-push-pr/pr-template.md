@@ -8,6 +8,9 @@ made>.
 <!-- Optional: add when the PR closes or answers an issue -->
 Closes #<issue number>
 
+<!-- Describe the final state of each file relative to main (git diff main...HEAD). Never mention
+work that only existed inside this branch: intermediate commits, files renamed mid-branch, or values
+that were written and then corrected before the PR - none of it was ever on main. -->
 ## Changes
 
 - <Added/Updated/Removed> <file or feature>:
