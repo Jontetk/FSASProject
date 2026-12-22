@@ -1,9 +1,11 @@
 # Filled-in examples
 
 Both examples are real PRs from this repository, trimmed to the parts that matter. Copy their
-structure, not their content. The sentence recording that the `commit-push-pr` skill was used is
-required in every PR body this skill produces, so it is shown in both examples even though those
-PRs predate it.
+structure, not their content. Example 1 uses **Authorship**, the default form, which is required
+whenever the agent wrote every changed file on the branch. Example 2 uses **AI usage**, the form for
+a mixed branch or for a run invoked with `--ai-usage`. The sentence recording that the
+`commit-push-pr` skill was used is required in every PR body this skill produces, so it is shown in
+both examples even though those PRs predate it.
 
 ## Example 1 - documentation-only change (PR #7, branch `docs/agents-start`)
 

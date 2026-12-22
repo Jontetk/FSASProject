@@ -24,24 +24,25 @@ The script now:
 2. <next step>
 3. <next step>
 
-<!-- Required whenever AI generated part of the change, or whenever this skill was used to
-create the branch/commit/PR. Pick ONE of the two forms below. -->
+<!-- Required for every PR created by this skill. Authorship below is the default form and is
+required when the agent wrote every changed file on the branch. Use the AI usage alternative for a
+mixed branch, or when the skill was invoked with --ai-usage. -->
+## Authorship
+
+The files on this branch and its commit were authored by Copilot, with the review and direction
+provided by Jontetk. The commit carries the
+`Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer.
+
+This branch, commit and pull request were created with the repository's `commit-push-pr` agent
+skill (`.github/skills/commit-push-pr/SKILL.md`).
+
+<!-- Alternative form for a mixed branch where AI wrote only part of the change (used in #10):
 ## AI usage
 
 AI was used for:
 
 - <what AI did, e.g. "Adding the plaintext-safety warning print">
 - <what AI did, e.g. "Updating the readme and AGENTS.md">
-
-This branch, commit and pull request were created with the repository's `commit-push-pr` agent
-skill (`.github/skills/commit-push-pr/SKILL.md`).
-
-<!-- Alternative form for a fully agent-authored branch (used in #7):
-## Authorship
-
-This file and the commit on this branch were authored by Copilot, with the review and direction
-provided by Jontetk. The commit carries the
-`Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer.
 
 This branch, commit and pull request were created with the repository's `commit-push-pr` agent
 skill (`.github/skills/commit-push-pr/SKILL.md`).

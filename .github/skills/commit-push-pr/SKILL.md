@@ -1,7 +1,7 @@
 ---
 name: commit-push-pr
 description: Commit the current changes, push the topic branch and open a pull request into main using this project's branch, commit message and PR body conventions. Use when asked to commit, push, "PR it", open/create a PR, hand finished changes to review, or close an issue with a PR.
-argument-hint: "[what changed] [issue to close]"
+argument-hint: "[what changed] [issue to close] [--ai-usage]"
 ---
 
 # Commit, push and open a PR
@@ -17,6 +17,21 @@ Use it when the user asks to commit and/or open a PR for work that is already do
 
 Do not use it for read-only inspection of existing PRs, and do not use it to implement changes -
 finish and verify the code change first, then run this skill.
+
+## Arguments
+
+Arguments are free-form and all optional - run the skill with none and it works out the details
+from the diff. Recognised values:
+
+| Argument | Effect |
+| --- | --- |
+| `<what changed>` | Free text about the change. Used to pick the branch name, commit message and PR title. |
+| `#<n>` or `closes #<n>` | Issue the PR closes; added as `Closes #<n>` in the Summary. |
+| `--ai-usage` | Use the **AI usage** bullet list instead of the default **Authorship** section. Use it when the user wrote part of the change and wants the attribution narrowed to what AI did. |
+| `--authorship` | Force the **Authorship** section even if the branch looks mixed. |
+
+`--ai-usage` and `--authorship` are mutually exclusive; `--authorship` wins if both are given. With
+neither, the default is decided from the diff (see step 4).
 
 ## Before committing
 
@@ -98,16 +113,21 @@ not apply, and keep the `# Add <thing>` opening heading. Rules for each section:
   sub-bullets for details inside one file. It must match the diff.
 - **Behavior** - only for code changes that alter how the script runs. Numbered list of the runtime
   flow, as in #2 and #10 ("The script now: 1. Parses ... 2. Prints ...").
-- **AI usage** - required whenever AI/agent generated part of the change, and always required for a
-  PR created by this skill. List honestly what AI was used for (code, docs, refactoring). For a
-  fully agent-authored branch you may instead use the **Authorship** wording from #7: file and
-  commit authored by Copilot, review and direction by Jontetk, commit carries the `Co-authored-by`
-  trailer. In both forms, close the section with the fixed sentence saying the branch, commit and
-  pull request were created with the repository's `commit-push-pr` agent skill
-  (`.github/skills/commit-push-pr/SKILL.md`) - include it even when the code itself was written by
-  the user and the skill only did the git/PR steps. If AI wrote none of the change, keep the section
-  but replace the bullets with a sentence saying the code was written by Jontetk and only the
-  branching, commit, push and PR steps were automated.
+- **AI usage / Authorship** - always required for a PR created by this skill, and whenever AI/agent
+  generated part of the change. `--authorship` and `--ai-usage` select the form directly; with
+  neither, pick it from how much of the branch the agent wrote:
+  - **Authorship** (the #7 wording) is the default and is required when the agent wrote every
+    changed file on the branch - files and commit authored by Copilot, review and direction by
+    Jontetk, commit carries the `Co-authored-by` trailer. Do not fall back to the **AI usage** bullet
+    list for a fully agent-authored branch just because it is the easier one to write.
+  - **AI usage** is for a mixed branch (or when the user passes `--ai-usage`): list honestly what AI
+    was used for (code, docs, refactoring) and leave the user's own work out of the list.
+  - If AI wrote none of the change, keep the section but state that the code was written by Jontetk
+    and only the branching, commit, push and PR steps were automated.
+
+  In every form, close the section with the fixed sentence saying the branch, commit and pull
+  request were created with the repository's `commit-push-pr` agent skill
+  (`.github/skills/commit-push-pr/SKILL.md`).
 - **Testing** - the commands actually run and what they showed, e.g.
   `python main.py --no-comb` skips COMB and reports HIBP only. For docs-only changes, say so
   explicitly and state what was cross-checked against the code. Never claim a test was run that was
@@ -149,6 +169,6 @@ that could not be run because it needs network access).
 - [ ] Commit message is a short past-tense summary, plus `Co-authored-by` trailer when agent-authored
 - [ ] Body from [pr-template.md](./pr-template.md), inapplicable sections removed
 - [ ] `Closes #N` present when an issue is involved
-- [ ] AI usage/Authorship section is honest and specific, and states that the `commit-push-pr` skill was used
+- [ ] Authorship section used (AI usage only with `--ai-usage` or on a mixed branch), honest and specific, and states that the `commit-push-pr` skill was used
 - [ ] Testing section lists commands actually run
 - [ ] PR opened against `main`, not merged
