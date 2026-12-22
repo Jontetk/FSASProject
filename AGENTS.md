@@ -20,6 +20,7 @@ Single-module script, no packages, no build step, no tests, no linter/formatter 
 | `LICENSE` | MIT license |
 | `.gitignore` | Ignores `.venv/*` |
 | `.github/skills/commit-push-pr/` | Agent skill: commit/push/PR workflow + PR body template |
+| `.github/skills/agent-issue-writer/` | Agent skill: turn a problem/TODO into a structured issue + issue body template |
 
 ## Setup and running
 
@@ -99,6 +100,11 @@ parsing) with mocked responses rather than hitting live APIs.
   (e.g. `feat/check-api`, `feat/take-user-input`) and is merged into `main` via pull requests.
 - Commit messages are short imperative summaries ("Added HIBP api and output").
 - Do not commit directly to `main`; open a PR from the topic branch.
+- When opening an issue, follow the `agent-issue-writer` skill in
+  `.github/skills/agent-issue-writer/`: check for an existing issue first, ground the report in the
+  code, use the sections that fit the input (Description, Expected Behavior, Proposed Solution, Why Is
+  This Important?, Acceptance Criteria), and keep the closing sentence in the body recording that the
+  skill created the issue.
 - Do not spend time on git bookkeeping (`git status`, `git log`, verifying the branch or
   that the working tree is up to date). Assume you are already on the correct topic branch
   at the latest commit, and only use git when asked to commit, branch, or open a PR.
