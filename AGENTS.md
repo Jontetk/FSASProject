@@ -8,17 +8,20 @@ FSASProject is a small command-line password/username exposure checker written f
 Applied Script course. It takes one user input and queries two public breach APIs in
 parallel, then prints a summary of the results.
 
-Single-module script, no packages, no build step, no tests, no linter/formatter configured.
+Single-module script with a `pytest` suite in `tests/`; no packages, no build step and no
+linter/formatter configured.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `main.py` | Entire application: API check functions + CLI entry point |
-| `requirements.txt` | Runtime dependencies (currently only `requests`) |
+| `tests/` | `pytest` suite: COMB counting, HIBP range parsing and CLI behaviour, all offline |
+| `pytest.ini` | Test config (`testpaths = tests`, `pythonpath = .`) so plain `pytest` works |
+| `requirements.txt` | Runtime and test dependencies (`requests`, `pytest`) |
 | `README.md` | Project description: features, requirements, setup, usage and how it works |
 | `LICENSE` | MIT license |
-| `.gitignore` | Ignores `.venv/*` |
+| `.gitignore` | Ignores `.venv/*`, `.pytest_cache/`, `__pycache__/` |
 | `.github/skills/commit-push-pr/` | Agent skill: commit/push/PR workflow + PR body template |
 | `.github/skills/agent-issue-writer/` | Agent skill: turn a problem/TODO into a structured issue + issue body template |
 
@@ -32,6 +35,8 @@ pip install -r requirements.txt
 python main.py            # prompts for the password/email/username to check
 python main.py --no-comb  # skip the COMB check, run HIBP only
 python main.py --offline  # skip all network checks (no results printed)
+
+pytest                    # run the offline test suite
 ```
 
 The script reads the value to check from stdin via `input()`, so it is interactive.
@@ -56,7 +61,8 @@ to skip all network calls).
 Keep new API checks in this style: one function per data source, `requests.get(..., timeout=10)`,
 `response.raise_for_status()`, a typed signature, and a Google-style docstring. Add the new
 function to the executor in `main()` and to the printed output block, and guard it with the
-same `offline`/`no_comb` conditions so the flags still disable it.
+same `offline`/`no_comb` conditions so the flags still disable it. Add a test for the new check
+in `tests/` that feeds it a canned response instead of calling the live api.
 
 ## Conventions
 
@@ -74,7 +80,29 @@ same `offline`/`no_comb` conditions so the flags still disable it.
 
 ## Testing / verification
 
-There is no test suite or CI. Verify changes by running the script end to end:
+Every new implementation needs tests in the same change: a new function, API check, flag or output
+block is not finished until it has a test in `tests/` covering it (including the edge cases it
+introduces). A change without tests is incomplete.
+
+Run the test suite first — it is offline, deterministic and finishes in well under a second:
+
+```powershell
+pytest                        # or: python -m pytest
+pytest tests/test_cli.py -v   # a single module
+```
+
+- Tests live in `tests/` and never call the live APIs. `tests/conftest.py` provides the `api`
+  fixture (a `FakeApi` that answers `requests.get` from canned `FakeResponse` objects and
+  records every call) plus an autouse `block_live_network` fixture that fails any test trying
+  a real request.
+- Test each check through the `api` fixture by feeding it a canned response body, and test the
+  printed behaviour through the `run_cli` fixture in `tests/test_cli.py`; assert on the recorded
+  request (URL, params, `timeout`) whenever a change affects what is sent to an api.
+- Keep the suite deterministic: canned responses only, no live calls, and no real passwords or
+  personal data in test inputs.
+- There is no CI configuration yet.
+
+After changing `main()`, also verify the script end to end (this does use the live APIs):
 
 ```powershell
 "password123" | python main.py
@@ -89,10 +117,6 @@ COMB exact matches  : 1
 COMB close matches  : 4
 HIBP occurrences    : 12345
 ```
-
-If you add tests, put them in `tests/` with `pytest` and add `pytest` to `requirements.txt`.
-Prefer testing the pure parsing/matching logic (e.g. counting COMB matches, HIBP range-line
-parsing) with mocked responses rather than hitting live APIs.
 
 ## Git workflow
 

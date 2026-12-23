@@ -18,6 +18,8 @@ short summary of the hits.
 - Prints a plaintext-safety warning before prompting, since the COMB query sends the input
   to the API unencrypted
 - Plain command-line output, no config files and no API keys required
+- Offline test suite (`pytest`) covering the match counting, the API requests and the
+  command-line behaviour
 
 ## Planned features
 
@@ -33,7 +35,9 @@ short summary of the hits.
 
 - Python 3
 - `requests` (see `requirements.txt`)
+- `pytest` (also in `requirements.txt`) to run the test suite
 - Network access: both checks call live third-party APIs, so results are not deterministic
+  (the test suite does not need network access)
 
 ## Setup
 
@@ -94,13 +98,31 @@ Non-interactive run (the value is read from stdin):
 `checkHIBP` SHA-1 hashes the input and sends only the first 5 hex characters; the returned
 range is scanned locally for the remaining suffix.
 
+## Tests
+
+The suite lives in [tests/](tests/) and runs with:
+
+```powershell
+pytest            # or: python -m pytest
+```
+
+It is fully offline and deterministic: every API response is canned by the fixtures in
+[tests/conftest.py](tests/conftest.py), and a fixture blocks any real network call, so a test
+that accidentally reaches for the live APIs fails instead of making a request.
+
+| Test module | Covers |
+| --- | --- |
+| [tests/test_comb.py](tests/test_comb.py) | `checkComb` with canned `lines` payloads: exact/close counting and the request it makes (params, timeout, error handling) |
+| [tests/test_hibp.py](tests/test_hibp.py) | `checkHIBP` with canned range bodies: found/absent suffix, blank lines, and the k-anonymity request (only the 5 character hash prefix is sent) |
+| [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompt text, plaintext warning, `--no-comb`, `--offline` and the printed result table |
+
 ## Notes
 
 - The COMB query sends the search term to the API in plaintext, so avoid checking a password
   you still actively use. The script warns about this before prompting; pass `--no-comb` or
   `--offline` to skip the COMB lookup entirely.
-- Everything lives in a single module, `main.py`, with no packages, build step, tests or
-  linter configured.
+- Everything lives in a single module, `main.py`, with no packages, build step or linter
+  configured; the `pytest` suite in [tests/](tests/) is the only extra tooling.
 
 ## License
 
