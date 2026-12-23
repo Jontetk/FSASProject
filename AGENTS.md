@@ -87,6 +87,10 @@ in `tests/` that feeds it a canned response instead of calling the live api.
 
 ## Testing / verification
 
+Every new implementation needs tests in the same change: a new function, API check, flag or output
+block is not finished until it has a test in `tests/` covering it (including the edge cases it
+introduces). A change without tests is incomplete.
+
 Run the test suite first — it is offline, deterministic and finishes in well under a second:
 
 ```powershell
