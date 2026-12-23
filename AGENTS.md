@@ -10,12 +10,17 @@ parallel, then prints a summary of the results.
 
 Single-module script with a `pytest` suite in `tests/`; no packages, no build step and no
 linter/formatter configured.
+Single-module script with a `pytest` suite in `tests/`; no packages, no build step and no
+linter/formatter configured.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `main.py` | Entire application: API check functions + CLI entry point |
+| `tests/` | `pytest` suite: COMB counting, HIBP range parsing and CLI behaviour, all offline |
+| `pytest.ini` | Test config (`testpaths = tests`, `pythonpath = .`) so plain `pytest` works |
+| `requirements.txt` | Runtime and test dependencies (`requests`, `pytest`) |
 | `tests/` | `pytest` suite: COMB counting, HIBP range parsing and CLI behaviour, all offline |
 | `pytest.ini` | Test config (`testpaths = tests`, `pythonpath = .`) so plain `pytest` works |
 | `requirements.txt` | Runtime and test dependencies (`requests`, `pytest`) |
@@ -35,6 +40,8 @@ pip install -r requirements.txt
 python main.py            # prompts for the password/email/username to check
 python main.py --no-comb  # skip the COMB check, run HIBP only
 python main.py --offline  # skip all network checks (no results printed)
+
+pytest                    # run the offline test suite
 
 pytest                    # run the offline test suite
 ```
@@ -80,6 +87,25 @@ in `tests/` that feeds it a canned response instead of calling the live api.
 
 ## Testing / verification
 
+Run the test suite first — it is offline, deterministic and finishes in well under a second:
+
+```powershell
+pytest                        # or: python -m pytest
+pytest tests/test_cli.py -v   # a single module
+```
+
+- Tests live in `tests/` and never call the live APIs. `tests/conftest.py` provides the `api`
+  fixture (a `FakeApi` that answers `requests.get` from canned `FakeResponse` objects and
+  records every call) plus an autouse `block_live_network` fixture that fails any test trying
+  a real request.
+- Test each check through the `api` fixture by feeding it a canned response body, and test the
+  printed behaviour through the `run_cli` fixture in `tests/test_cli.py`; assert on the recorded
+  request (URL, params, `timeout`) whenever a change affects what is sent to an api.
+- Keep the suite deterministic: canned responses only, no live calls, and no real passwords or
+  personal data in test inputs.
+- There is no CI configuration yet.
+
+After changing `main()`, also verify the script end to end (this does use the live APIs):
 Run the test suite first — it is offline, deterministic and finishes in well under a second:
 
 ```powershell
