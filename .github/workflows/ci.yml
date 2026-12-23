@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test suite (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run test suite
+        run: python -m pytest -v
+
+      - name: Smoke test the command line
+        run: |
+          echo "smoke-test-value" | python main.py --offline
+
+  lint:
+    name: Lint (pylint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "pylint==4.2.1"
+
+      - name: Lint main.py
+        run: |
+          python -m pylint main.py \
+            --known-first-party=main \
+            --function-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --variable-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --argument-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --fail-under=10
+
+      - name: Lint tests
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pylint tests \
+            --known-first-party=main,conftest \
+            --function-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --variable-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --argument-rgx='(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$' \
+            --disable=missing-function-docstring,redefined-outer-name,unused-argument \
+            --fail-under=10
+
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "bandit==1.9.4" "pip-audit==2.10.1" "detect-secrets==1.5.0"
+
+      - name: Static security analysis (bandit)
+        run: |
+          # B101 (assert used) is skipped: those asserts are the pytest suite itself
+          bandit -r main.py tests -s B101
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: pip-audit -r requirements.txt --strict
+
+      - name: Secret scan (detect-secrets)
+        run: git ls-files -z | xargs -0 detect-secrets-hook
