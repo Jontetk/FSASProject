@@ -1,12 +1,12 @@
 """Command line checker that reports how exposed a password or username already is."""
 
+import sys
 import argparse
 import hashlib
 import secrets
 import string
 from concurrent.futures import ThreadPoolExecutor
 import requests
-import sys
 
 
 def checkComb(pass_input: str):
