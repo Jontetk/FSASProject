@@ -108,9 +108,9 @@ def generate_password():
     # Draw the whole password from secrets.choice and redraw it until every allowed
     # character class is represented in it
     while True:
-        password = "".join(secrets.choice(alphabet) for _ in range(pass_length))
-        if all(any(char in group for char in password) for group in required_groups):
-            return password
+        gen_pass = "".join(secrets.choice(alphabet) for _ in range(pass_length))
+        if all(any(char in group for char in gen_pass) for group in required_groups):
+            return gen_pass
 
 
 def main():
@@ -141,7 +141,7 @@ def main():
         "Enter the password, email or username to be checked, "
         "leave empty to generate new password: "
     )
-    if pass_input == "":
+    if not pass_input:
         pass_input = generate_password()
         print(f"Your generated password is: {pass_input}")
 
