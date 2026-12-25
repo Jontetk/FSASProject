@@ -25,7 +25,7 @@ CodeQL) on every push and pull request.
 | `.gitignore` | Ignores `.venv/*`, `.pytest_cache/`, `__pycache__/` |
 | `.github/skills/commit-push-pr/` | Agent skill: commit/push/PR workflow + PR body template |
 | `.github/skills/agent-issue-writer/` | Agent skill: turn a problem/TODO into a structured issue + issue body template |
-| `.github/workflows/ci.yml` | CI: pytest matrix (3.11-3.14), pylint, bandit, pip-audit, detect-secrets |
+| `.github/workflows/ci.yml` | CI: pytest on Python 3.14 plus a CLI smoke run, pylint, bandit, pip-audit, detect-secrets |
 | `.github/workflows/codeql.yml` | CodeQL Python analysis on push, pull request and weekly |
 
 ## Setup and running
@@ -82,6 +82,10 @@ in `tests/` that feeds it a canned response instead of calling the live api.
 - Never commit real passwords/personal data used for manual testing.
 - Hashes used only as lookup keys (the HIBP sha-1 range key) must be called with
   `usedforsecurity=False`, otherwise bandit reports B324 and the CI security job fails.
+- A password-named variable compared to a string literal (`pass_input == ""`) trips bandit's B105
+  hardcoded-password rule even when the literal is empty: test the value's truthiness
+  (`if not pass_input:`) instead, and keep `# nosec B105` for comparisons that are genuinely
+  intentional.
 - Keep CI tooling (`pylint`, `bandit`, `pip-audit`, `detect-secrets`) out of `requirements.txt`;
   the workflows install pinned versions themselves so the runtime requirements stay minimal.
 - Keep the code clean for the CI checks: `main.py` needs a module docstring and a 10/10 pylint
@@ -93,7 +97,8 @@ Every new implementation needs tests in the same change: a new function, API che
 block is not finished until it has a test in `tests/` covering it (including the edge cases it
 introduces). A change without tests is incomplete.
 
-Run the test suite first — it is offline, deterministic and finishes in well under a second:
+Run the test suite — it is the only check an agent has to run. It is offline, deterministic and
+finishes in well under a second:
 
 ```powershell
 pytest                        # or: python -m pytest
@@ -110,31 +115,29 @@ pytest tests/test_cli.py -v   # a single module
 - Keep the suite deterministic: canned responses only, no live calls, and no real passwords or
   personal data in test inputs.
 
-`.github/workflows/ci.yml` runs the suite on Python 3.11-3.14 plus the checks below, and
-`.github/workflows/codeql.yml` adds CodeQL. Run the same checks locally before pushing:
+### Checks CI runs for you
 
-```powershell
-pip install "pylint==4.2.1" "bandit==1.9.4" "pip-audit==2.10.1" "detect-secrets==1.5.0"
+Do not install or run `pylint`, `bandit`, `pip-audit` or `detect-secrets` locally: the workflows
+install pinned versions of them and run them on every push and pull request, and their job output is
+the report to act on. Write code that satisfies them instead and let CI find the rest.
 
-$rgx = '(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$'
-python -m pylint main.py --known-first-party=main --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --fail-under=10
+- `test` — `python -m pytest -v` on Python 3.14 plus an offline CLI smoke run
+  (`echo "smoke-test-value" | python main.py --offline`).
+- `lint` — pylint must reach 10/10 for `main.py` and for `tests/` (only `missing-function-docstring`,
+  `redefined-outer-name` and `unused-argument` are disabled there), using the naming regexes the
+  workflow passes, which is what keeps camelCase function names allowed.
+- `security` — bandit reports no issues (`B101` is skipped because the asserts are the test suite),
+  pip-audit finds no known vulnerability in `requirements.txt`, and detect-secrets finds nothing in
+  the tracked files.
+- `.github/workflows/codeql.yml` adds CodeQL; its findings show up in the Security tab rather than
+  failing a job — clear them instead of leaving them open.
+- If a CI job fails, fix the code and push again. Do not add these tools to `requirements.txt`, do
+  not disable a check, and do not add `# nosec` unless the flagged line is genuinely intentional.
 
-$env:PYTHONPATH = "."
-python -m pylint tests --known-first-party=main,conftest --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --disable=missing-function-docstring,redefined-outer-name,unused-argument --fail-under=10
+### Optional manual run
 
-bandit -r main.py tests -s B101      # B101 skipped: the asserts are the test suite
-pip-audit -r requirements.txt --strict
-git ls-files -z | xargs -0 detect-secrets-hook
-```
-
-- pylint must reach 10/10 for `main.py` and for `tests/` (only pytest-specific rules are disabled
-  there: `missing-function-docstring`, `redefined-outer-name`, `unused-argument`).
-- bandit must report no issues, pip-audit must find no known vulnerability in `requirements.txt`,
-  and detect-secrets must find nothing in the tracked files.
-- CodeQL findings show up in the Security tab rather than failing a job; clear them instead of
-  leaving them open.
-
-After changing `main()`, also verify the script end to end (this does use the live APIs):
+A live end to end run is not required to finish a change — the offline suite covers the CLI
+behaviour — and it needs network access, so leave it to whoever is reviewing:
 
 ```powershell
 "password123" | python main.py

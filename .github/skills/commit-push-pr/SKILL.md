@@ -35,15 +35,17 @@ neither, the default is decided from the diff (see step 4).
 
 ## Before committing
 
-1. Confirm the change is complete and verified. This repository has no test suite or CI, so run
-   the script end to end (see [AGENTS.md](../../../AGENTS.md)):
+1. Confirm the change is complete and verified by running the offline test suite
+   (see [AGENTS.md](../../../AGENTS.md)):
 
    ```powershell
-   "password123" | python main.py
+   pytest
    ```
 
-   Documentation-only changes need no run; instead check that documented commands, function names
-   and output shapes still match `main.py` and `requirements.txt`.
+   Do not install or run pylint, bandit, pip-audit or detect-secrets as part of this skill; the CI
+   workflows run them and report the result. Documentation-only changes need no run; instead check
+   that documented commands, function names and output shapes still match `main.py` and
+   `requirements.txt`.
 2. Check what is modified and stage only the intended files. Never commit `.venv/`,
    `__pycache__/`, scratch files, or real passwords/personal data used for manual tests.
 3. Never put secrets or API keys in the commit - none of the APIs used here need any.
@@ -138,8 +140,9 @@ not apply, and keep the `# Add <thing>` opening heading. Rules for each section:
   In every form, close the section with the fixed sentence saying the branch, commit and pull
   request were created with the repository's `commit-push-pr` agent skill
   (`.github/skills/commit-push-pr/SKILL.md`).
-- **Testing** - the commands actually run and what they showed, e.g.
-  `python main.py --no-comb` skips COMB and reports HIBP only. For docs-only changes, say so
+- **Testing** - the commands actually run and what they showed, e.g. `pytest` — 42 passed, and
+  `python main.py --no-comb` skips COMB and reports HIBP only. Say which CI checks were not run
+  locally rather than implying they were. For docs-only changes, say so
   explicitly and state what was cross-checked against the code. Never claim a test was run that was
   not run.
 
@@ -173,7 +176,7 @@ that could not be run because it needs network access).
 
 ## Checklist
 
-- [ ] Change verified (script run, or docs cross-checked against the code)
+- [ ] Change verified (`pytest` run, or docs cross-checked against the code)
 - [ ] On a `<type>/<short-name>` branch, not `main`
 - [ ] Only intended files staged; no venv, cache, secrets or real credentials
 - [ ] Commit message is a short past-tense summary, plus `Co-authored-by` trailer when agent-authored
