@@ -128,7 +128,7 @@ push and pull request, and their job output is the report to act on. Write code 
 instead and let CI find the rest.
 
 - `test` — `python -m pytest -v` on Python 3.14 plus an offline CLI smoke run
-  (`echo "smoke-test-value" | python main.py --offline`).
+  (`printf "smoke-test-value\n\n" | python main.py --offline`).
 - `lint` — pylint must reach 10/10 for `main.py` and for `tests/` (only `missing-function-docstring`,
   `redefined-outer-name` and `unused-argument` are disabled there), using the naming regexes the
   workflow passes, which is what keeps camelCase function names allowed.
