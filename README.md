@@ -20,6 +20,10 @@ short summary of the hits.
 - Generates a password with `secrets` (cryptographically secure randomness) when the prompt
   is left empty, following two rules asked of the user: the length (8-64 characters) and
   whether special characters are allowed
+- Checks the entered password against local composition rules: at least eight characters,
+  at least one number, one capital letter and one special character
+- Categorizes the password as `PASS`, `WARNING` or `CRITICAL` according to how many rules
+  are broken, and prints a warning for every failed rule
 - Plain command-line output, no config files and no API keys required
 - Offline test suite (`pytest`) covering the match counting, the API requests and the
   command-line behaviour
@@ -58,6 +62,8 @@ pip install -r requirements.txt
 python main.py            # run both checks
 python main.py --no-comb  # skip COMB, run HIBP only
 python main.py --offline  # skip all network checks
+python main.py --help     # show script information and available flags
+python main.py --version  # show the script version
 ```
 
 Before prompting, the script prints a warning that the COMB check sends the input to the API
@@ -83,11 +89,23 @@ Your generated password is: k7#Qm2vXp!9Ls4Bz
 ### Example output:
 
 ```text
-Check results
+API results
 ------------------------------
 COMB exact matches  : 1
 COMB close matches  : 4
 HIBP occurrences    : 12345
+
+Password requirements
+------------------------------
+Length
+Minimum 8 characters                  : PASS
+Character types
+At least one number                   : PASS
+At least one capital letter           : PASS
+At least one special character        : PASS
+Overall category                      : PASS (0 of 4 rules broken)
+
+All password requirements are met.
 ```
 
 ### Flags:
@@ -95,6 +113,8 @@ HIBP occurrences    : 12345
 - `--no-comb` skips the COMB lookup and reports HIBP only.
 - `--offline` skips both API calls, so no network access is used and no results are printed.
   It is intended for the planned local wordlist checks (see [Planned features](#planned-features)).
+- `--help` displays script information and the available flags, then exits.
+- `--version` prints `FSASProject version 1`, then exits.
 
 Non-interactive run (the value is read from stdin):
 
@@ -108,6 +128,7 @@ Non-interactive run (the value is read from stdin):
 | --- | --- | --- |
 | `checkComb(pass_input)` | `api.proxynova.com/comb` | Number of exact matches and near matches among the returned `lines` |
 | `checkHIBP(pass_input)` | `api.pwnedpasswords.com/range/<prefix>` | Occurrence count for the input, or `0` when absent |
+| `checkPasswordRequirements(pass_input)` | Local check | Minimum-length, number, capital-letter and special-character results with an overall category |
 | `main()` | — | Parses arguments, reads the input, runs the enabled checks in parallel (`--no-comb` skips COMB, `--offline` skips both) and prints the table |
 
 `checkHIBP` SHA-1 hashes the input and sends only the first 5 hex characters; the returned

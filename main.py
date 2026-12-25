@@ -6,6 +6,7 @@ import secrets
 import string
 from concurrent.futures import ThreadPoolExecutor
 import requests
+import sys
 
 
 def checkComb(pass_input: str):
@@ -63,6 +64,45 @@ def checkHIBP(pass_input: str):
     return 0
 
 
+def checkPasswordRequirements(pass_input: str):
+    """
+    Checks a password against the requested local composition rules.
+
+    The password must be at least eight characters long and contain at least
+    one number, one capital letter and one special character.
+
+    Args:
+        pass_input (str): The password to check.
+
+    Returns:
+        dict: The result of each password rule and the overall category.
+    """
+
+    min_len = len(pass_input) >= 8
+    number = any(char.isdigit() for char in pass_input)
+    capital = any(char.isupper() for char in pass_input)
+    special = any(char in string.punctuation for char in pass_input)
+    broken_rules = sum(not passed for passed in [min_len,number,capital,special])
+
+    if broken_rules == 0:
+        category = "PASS"
+    elif broken_rules <= 2:
+        category = "WARNING"
+    else:
+        category = "CRITICAL"
+
+    results = {
+    "minimum_length": min_len,
+    "number": number,
+    "capital_letter": capital,
+    "special_character": special,
+    "broken_rules":broken_rules,
+    "category": category
+    }
+
+    return results
+
+
 def generate_password():
     """
     Generates a password with the secrets module (cryptographically secure randomness)
@@ -112,6 +152,83 @@ def generate_password():
         if all(any(char in group for char in gen_pass) for group in required_groups):
             return gen_pass
 
+def print_web_results(comb_matches, no_comb, hibp_matches):
+    """
+    Prints the results from the COMB and HIBP web checks.
+
+    Args:
+        comb_matches (dict): Exact and near COMB match counts.
+        no_comb (bool): Whether the COMB check was disabled.
+        hibp_matches (int): The HIBP occurrence count.
+    """
+
+    print("\nAPI results")
+    print("-" * 30)
+
+    if not no_comb:
+        print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
+        print(f"{'COMB close matches':20}: {comb_matches['near']}")
+    print(f"{'HIBP occurrences':20}: {hibp_matches}")
+    print()
+
+    if not no_comb:
+        print("COMB looks at the first 15 lines returned by the API:")
+        print("  exact: the whole 'email:password' line equals the input")
+        print("  close: the input appears somewhere in the line")
+    print("HIBP counts breaches where the checked password was exposed.")
+
+
+def print_password_results(password_requirements):
+    """
+    Prints the password requirements check results.
+
+    Args:
+        password_requirements (dict): Results returned by
+            checkPasswordRequirements.
+    """
+
+    rule_labels = {
+        "minimum_length": "Minimum 8 characters",
+        "number": "At least one number",
+        "capital_letter": "At least one capital letter",
+        "special_character": "At least one special character",
+    }
+    warnings = {
+        "minimum_length": "Use at least 8 characters.",
+        "number": "Add at least one number.",
+        "capital_letter": "Add at least one capital letter.",
+        "special_character": "Add at least one special character.",
+    }
+
+    print("\nPassword requirements")
+    print("-" * 30)
+    print("Length")
+    print(
+        f"{rule_labels['minimum_length']:30}: "
+        f"{'PASS' if password_requirements['minimum_length'] else 'FAIL'}"
+    )
+    print("Character types")
+    for rule in ("number", "capital_letter", "special_character"):
+        print(
+            f"{rule_labels[rule]:30}: "
+            f"{'PASS' if password_requirements[rule] else 'FAIL'}"
+        )
+
+    broken_rules = password_requirements["broken_rules"]
+    category = password_requirements["category"]
+    print(
+        f"{'Overall category':30}: "
+        f"{category} ({broken_rules} of 4 rules broken)"
+    )
+    print()
+    if broken_rules:
+        print("Warnings")
+        for rule in ("minimum_length", "number", "capital_letter", "special_character"):
+            if not password_requirements[rule]:
+                print(f"- {warnings[rule]}")
+    else:
+        print("All password requirements are met.")
+
 
 def main():
     """
@@ -124,13 +241,31 @@ def main():
     # Parses the arguments
     offline = False
     no_comb = False
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--no-comb", action="store_true",)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Check a password, email or username against breach APIs and "
+            "local password requirements."
+        )
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="skip all network checks and print only password requirements",
+    )
+    parser.add_argument(
+        "--no-comb",
+        action="store_true",
+        help="skip the COMB check and run only the HIBP check",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version="FSASProject version 1",
+    )
     args = parser.parse_args()
     offline = args.offline
     no_comb = args.no_comb
-
+    
     if not offline and not no_comb:
         print(
             "WARNING: the COMB check sends your input to the API in plaintext \n"
@@ -141,10 +276,14 @@ def main():
         "Enter the password, email or username to be checked, "
         "leave empty to generate new password: "
     )
+    generate = False
     if not pass_input:
+        generate = True
         pass_input = generate_password()
         print(f"Your generated password is: {pass_input}")
-
+    password_requirements = checkPasswordRequirements(pass_input)
+    comb_matches = None
+    hibp_matches = None
     if not offline:
         with ThreadPoolExecutor(max_workers=2) as executor:
             comb_future = None
@@ -157,21 +296,25 @@ def main():
                 comb_matches["exact"], comb_matches["near"] = comb_future.result()
             hibp_matches = hibp_future.result()
 
+        print_web_results(comb_matches, no_comb, hibp_matches)
+    print_password_results(password_requirements)
 
-        print("\nCheck results")
-        print("-" * 30)
-        if not offline:
-            if not no_comb:
-                print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
-                print(f"{'COMB close matches':20}: {comb_matches['near']}")
-            print(f"{'HIBP occurrences':20}: {hibp_matches}")
-        print()
-        if not offline:
-            if not no_comb:
-                print("COMB looks at the first 15 lines returned by the API:")
-                print("  exact: the whole 'email:password' line equals the input")
-                print("  close: the input appears somewhere in the line")
-            print("HIBP counts breaches where the checked password was exposed.")
+        
+    save_results = input("If you want to save the results to file please enter file name: ")
+    if save_results:
+        orig_stdout = sys.stdout
+        with open(save_results,"w") as sys.stdout:
+            print("Results from password checker!")
+            if no_comb:
+                print("The checker was run with the --no-comb flag")
+            if offline:
+                print("The checker was run with the --offline flag")
+            if generate:
+                print("The checker generated a password")   
+            if not offline:
+                print_web_results(comb_matches, no_comb, hibp_matches)
+            print_password_results(password_requirements)
+        sys.stdout = orig_stdout
 
 
 

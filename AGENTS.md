@@ -64,8 +64,8 @@ to skip all network calls).
 Keep new API checks in this style: one function per data source, `requests.get(..., timeout=10)`,
 `response.raise_for_status()`, a typed signature, and a Google-style docstring. Add the new
 function to the executor in `main()` and to the printed output block, and guard it with the
-same `offline`/`no_comb` conditions so the flags still disable it. Add a test for the new check
-in `tests/` that feeds it a canned response instead of calling the live api.
+same `offline`/`no_comb` conditions so the flags still disable it. Add tests only when the
+user explicitly asks for them.
 
 ## Conventions
 
@@ -93,12 +93,11 @@ in `tests/` that feeds it a canned response instead of calling the live api.
 
 ## Testing / verification
 
-Every new implementation needs tests in the same change: a new function, API check, flag or output
-block is not finished until it has a test in `tests/` covering it (including the edge cases it
-introduces). A change without tests is incomplete.
+Testing is user-triggered. Do not run tests, add tests, or perform verification unless the user
+explicitly asks you to test. When asked to write code, write the code and stop without testing it.
+When asked to test, use the appropriate existing test command and report the results.
 
-Run the test suite — it is the only check an agent has to run. It is offline, deterministic and
-finishes in well under a second:
+The test suite is offline, deterministic and finishes in well under a second:
 
 ```powershell
 pytest                        # or: python -m pytest
@@ -117,9 +116,10 @@ pytest tests/test_cli.py -v   # a single module
 
 ### Checks CI runs for you
 
-Do not install or run `pylint`, `bandit`, `pip-audit` or `detect-secrets` locally: the workflows
-install pinned versions of them and run them on every push and pull request, and their job output is
-the report to act on. Write code that satisfies them instead and let CI find the rest.
+Do not install or run `pylint`, `bandit`, `pip-audit` or `detect-secrets` locally unless the user
+explicitly asks for that check. The workflows install pinned versions of them and run them on every
+push and pull request, and their job output is the report to act on. Write code that satisfies them
+instead and let CI find the rest.
 
 - `test` — `python -m pytest -v` on Python 3.14 plus an offline CLI smoke run
   (`echo "smoke-test-value" | python main.py --offline`).

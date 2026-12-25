@@ -13,6 +13,7 @@ PROMPT = (
     "Enter the password, email or username to be checked, "
     "leave empty to generate new password: "
 )
+SAVE_PROMPT = "If you want to save the results to file please enter file name: "
 CHECKED_VALUE = "password123"
 
 
@@ -41,8 +42,9 @@ def run_cli(monkeypatch, capsys, api, fake_response):
 
     prompts = []
 
-    def run(value: str = CHECKED_VALUE, argv: tuple = ()):
+    def run(value: str = CHECKED_VALUE, argv: tuple = (), save=""):
         answers = [value] if isinstance(value, str) else list(value)
+        answers.append(save)
 
         def fake_input(prompt=""):
             prompts.append(prompt)
@@ -52,9 +54,17 @@ def run_cli(monkeypatch, capsys, api, fake_response):
 
         monkeypatch.setattr("builtins.input", fake_input)
         monkeypatch.setattr("sys.argv", ["main.py", *argv])
-        main.main()
+        exit_code = 0
+        try:
+            main.main()
+        except SystemExit as error:
+            exit_code = error.code
 
-        return SimpleNamespace(out=capsys.readouterr().out, prompts=prompts)
+        return SimpleNamespace(
+            out=capsys.readouterr().out,
+            prompts=prompts,
+            exit_code=exit_code,
+        )
 
     return run
 
@@ -62,10 +72,12 @@ def run_cli(monkeypatch, capsys, api, fake_response):
 def test_default_run_prints_the_results_of_both_checks(run_cli):
     result = run_cli()
 
-    assert "Check results" in result.out
+    assert "API results" in result.out
     assert "COMB exact matches  : 1" in result.out
     assert "COMB close matches  : 2" in result.out
     assert "HIBP occurrences    : 7" in result.out
+    assert "Password requirements" in result.out
+    assert "WARNING (2 of 4 rules broken)" in result.out
 
 
 def test_default_run_calls_both_apis(api, run_cli):
@@ -86,7 +98,28 @@ def test_default_run_warns_about_the_plaintext_comb_query(run_cli):
 def test_default_run_prompts_for_the_value_to_check(run_cli):
     result = run_cli()
 
-    assert result.prompts == [PROMPT]
+    assert result.prompts == [PROMPT, SAVE_PROMPT]
+
+
+def test_help_flag_prints_information_and_exits_before_prompting(api, run_cli):
+    result = run_cli(argv=("--help",))
+
+    assert result.exit_code == 0
+    assert "Check a password, email or username" in result.out
+    assert "--offline" in result.out
+    assert "--no-comb" in result.out
+    assert "--version" in result.out
+    assert result.prompts == []
+    assert api.calls == []
+
+
+def test_version_flag_prints_version_and_exits_before_prompting(api, run_cli):
+    result = run_cli(argv=("--version",))
+
+    assert result.exit_code == 0
+    assert result.out.strip() == "FSASProject version 1"
+    assert result.prompts == []
+    assert api.calls == []
 
 
 def test_checked_value_is_sent_to_both_checks(api, run_cli):
@@ -105,18 +138,19 @@ def test_no_comb_flag_skips_the_comb_check_and_its_warning(api, run_cli):
     assert COMB_URL not in api.urls()
     assert "COMB exact matches" not in result.out
     assert "HIBP occurrences    : 7" in result.out
-    assert "WARNING" not in result.out
+    assert "WARNING: the COMB check" not in result.out
     assert "COMB looks at the first 15 lines" not in result.out
     assert "HIBP counts breaches" in result.out
 
 
-def test_offline_flag_makes_no_requests_and_prints_no_results(api, run_cli):
+def test_offline_flag_makes_no_requests_but_prints_password_results(api, run_cli):
     result = run_cli(argv=("--offline",))
 
     assert api.calls == []
-    assert "Check results" not in result.out
-    assert "WARNING" not in result.out
-    assert result.prompts == [PROMPT]
+    assert "API results" not in result.out
+    assert "Password requirements" in result.out
+    assert "WARNING: the COMB check" not in result.out
+    assert result.prompts == [PROMPT, SAVE_PROMPT]
 
 
 def generated_password(out: str) -> str:
@@ -128,7 +162,7 @@ def generated_password(out: str) -> str:
 def test_empty_input_runs_the_generator_with_both_rules(run_cli):
     result = run_cli(value=("", "12", "n"))
 
-    assert result.prompts == [PROMPT, GENERATE_PROMPT, SPECIAL_PROMPT]
+    assert result.prompts == [PROMPT, GENERATE_PROMPT, SPECIAL_PROMPT, SAVE_PROMPT]
     assert len(generated_password(result.out)) == 12
 
 
@@ -152,3 +186,37 @@ def test_generated_password_is_checked_by_both_apis(api, run_cli):
     assert COMB_URL in api.urls()
     assert any(url.startswith(HIBP_RANGE_URL) for url in api.urls())
     assert "HIBP occurrences    : 0" in result.out
+
+
+def test_save_results_writes_web_and_password_results(tmp_path, run_cli):
+    save_path = tmp_path / "results.txt"
+
+    run_cli(save=str(save_path))
+
+    output = save_path.read_text()
+    assert "Results from password checker!" in output
+    assert "The checker was run with the --no-comb flag" not in output
+    assert "API results" in output
+    assert "HIBP occurrences    : 7" in output
+    assert "Password requirements" in output
+    assert "WARNING (2 of 4 rules broken)" in output
+    assert "The checker generated a password" not in output
+    assert "The checker was run with the --offline flag" not in output
+
+
+def test_save_results_records_when_a_password_was_generated(tmp_path, run_cli):
+    save_path = tmp_path / "generated-results.txt"
+
+    run_cli(value=("", "12", "n"), save=str(save_path))
+
+    output = save_path.read_text()
+    assert "The checker generated a password" in output
+
+
+def test_save_results_records_when_offline_flag_is_used(tmp_path, run_cli):
+    save_path = tmp_path / "offline-results.txt"
+
+    run_cli(argv=("--offline",), save=str(save_path))
+
+    output = save_path.read_text()
+    assert "The checker was run with the --offline flag" in output
