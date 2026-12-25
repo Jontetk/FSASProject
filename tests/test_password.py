@@ -113,3 +113,98 @@ def test_two_generated_passwords_differ(answer_prompts):
     second = main.generate_password()
 
     assert first != second
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("1234567", False),
+        ("12345678", True),
+    ],
+)
+def test_password_requirements_checks_the_minimum_length(password, expected):
+    result = main.checkPasswordRequirements(password)
+
+    assert result["minimum_length"] is expected
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("Abcdefg!", False),
+        ("Abcdefg1!", True),
+    ],
+)
+def test_password_requirements_checks_for_a_number(password, expected):
+    result = main.checkPasswordRequirements(password)
+
+    assert result["number"] is expected
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("abcdefg1!", False),
+        ("Abcdefg1!", True),
+    ],
+)
+def test_password_requirements_checks_for_a_capital_letter(password, expected):
+    result = main.checkPasswordRequirements(password)
+
+    assert result["capital_letter"] is expected
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("Abcdefg1", False),
+        ("Abcdefg1!", True),
+    ],
+)
+def test_password_requirements_checks_for_a_special_character(password, expected):
+    result = main.checkPasswordRequirements(password)
+
+    assert result["special_character"] is expected
+
+
+@pytest.mark.parametrize(
+    ("password", "broken_rules", "category"),
+    [
+        ("Abcdef1!", 0, "PASS"),
+        ("abcdef1!", 1, "WARNING"),
+        ("abcdefg!", 2, "WARNING"),
+        ("abcdefghi", 3, "CRITICAL"),
+        ("abcdef", 4, "CRITICAL"),
+    ],
+)
+def test_password_requirements_categorizes_broken_rules(
+    password, broken_rules, category
+):
+    result = main.checkPasswordRequirements(password)
+
+    assert result["broken_rules"] == broken_rules
+    assert result["category"] == category
+
+
+def test_print_password_results_shows_rules_category_and_warnings(capsys):
+    main.print_password_results(
+        {
+            "minimum_length": True,
+            "number": True,
+            "capital_letter": False,
+            "special_character": False,
+            "broken_rules": 2,
+            "category": "WARNING",
+        }
+    )
+
+    output = capsys.readouterr().out
+    assert "Minimum 8 characters" in output
+    assert "At least one number" in output
+    assert "At least one capital letter" in output
+    assert "At least one special character" in output
+    assert "Overall category" in output
+    assert "WARNING (2 of 4 rules broken)" in output
+    assert "Add at least one capital letter." in output
+    assert "Add at least one special character." in output
+    assert "Add at least one number." not in output

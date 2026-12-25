@@ -74,19 +74,19 @@ Målbilden är att verktyget, i båda lägena, ska gå från *fråga* till *besl
 
 | # | Funktion i flödet | Vad det innebär | Status i koden |
 | --- | --- | --- | --- |
-| 1 | Generera lösenord? | Verktyget kan också *ta fram* ett lösenord istället för att bara kontrollera ett | Saknas |
-| 2 | Ange längd, specialtecken och generera | Generator med parametrar: längd, teckenklasser, antal förslag | Saknas |
-| 3 | Ange användarnamn, lösenord eller epost | En inmatning som kan vara lösenord, e-post eller användarnamn | Finns ([main](C:/Users/Jonathan/Desktop/skole/applscript/FSASProject/main.py:77)) |
-| 4 | Kolla mot vanliga lösenordsregler | Lokala regler: min längd, saknad stor bokstav/siffra/specialtecken, vanliga mönster | Saknas |
-| 5 | Kör offline? | Växla mellan lokalt läge och API-läge | Flaggan finns ([--offline](C:/Users/Jonathan/Desktop/skole/applscript/FSASProject/main.py:76)) men saknar beteende |
+| 1 | Generera lösenord? | Verktyget kan också *ta fram* ett lösenord istället för att bara kontrollera ett | Finns |
+| 2 | Ange längd, specialtecken och generera | Generator med parametrar: längd och specialtecken | Finns |
+| 3 | Ange användarnamn, lösenord eller epost | En inmatning som kan vara lösenord, e-post eller användarnamn | Finns |
+| 4 | Kolla mot vanliga lösenordsregler | Lokala regler: min längd, saknad stor bokstav/siffra/specialtecken, vanliga mönster | Delvis (min längd, stor bokstav, siffra och specialtecken finns; vanliga mönster saknas) |
+| 5 | Kör offline? | Växla mellan lokalt läge och API-läge | Delvis (`--offline` skippar API:er och visar lokala lösenordsregler; wordlists saknas) |
 | 6 | Gå igenom varje wordlist i mappen `wordlists` | Iterera lokala ordlistor och räkna träffar per lista | Saknas |
 | 7 | Finns indatan i wordlisten? / Kör vidare ändå? | Träff i en lista stoppar inte nödvändigtvis resten av kontrollerna | Saknas |
-| 8 | Jämför mot HIBP password API | SHA-1 k-anonym range-fråga | Finns ([checkHIBP](C:/Users/Jonathan/Desktop/skole/applscript/FSASProject/main.py:34)) |
-| 9 | Jämför mot proxynova comb | Exakta träffar och listor som *innehåller* värdet | Finns ([checkComb](C:/Users/Jonathan/Desktop/skole/applscript/FSASProject/main.py:7)) |
+| 8 | Jämför mot HIBP password API | SHA-1 k-anonym range-fråga | Finns |
+| 9 | Jämför mot proxynova comb | Exakta träffar och listor som *innehåller* värdet | Finns |
 | 10 | Hittat indatan? | Sammanfatta om någon källa gav träff | Delvis (antal skrivs ut, ingen samlad bedömning) |
-| 11 | Spara information om indata till fil? | Valbar rapport till fil utöver terminalen | Saknas |
-| 12 | Skriv ut ID-krav / fynd i terminal | Tydlig rapport: vad som hittades + vilka krav ett nytt lösenord bör uppfylla | Delvis (resultattabell finns) |
-| 13 | Blev det varningar? / Börja om? | Varningsnivå och omgångsloop för att kontrollera fler värden | Saknas |
+| 11 | Spara information om indata till fil? | Valbar rapport till fil utöver terminalen | Finns |
+| 12 | Skriv ut ID-krav / fynd i terminal | Tydlig rapport: vad som hittades + vilka krav ett nytt lösenord bör uppfylla | Finns (API-resultat, lösenordsregler och varningar) |
+| 13 | Blev det varningar? / Börja om? | Varningsnivå och omgångsloop för att kontrollera fler värden | Delvis (varningsnivå finns; omgångsloop saknas) |
 
 ## 5. Avgränsning: mål och icke-mål
 
@@ -101,9 +101,9 @@ Målbilden är att verktyget, i båda lägena, ska gå från *fråga* till *besl
 
 ## 6. Definition of done för visionen
 
-* [ ] `python main.py --offline` ger ett meningsfullt resultat utan nätverk.
+* [x] `python main.py --offline` ger ett meningsfullt resultat utan nätverk.
 * [ ] `python main.py` ger resultat från både COMB, HIBP och wordlists.
 * [ ] Träffar redovisas per källa plus en samlad varningsrad.
-* [ ] Ett genererat lösenord kan skrivas ut och testas.
-* [ ] Rapport kan sparas till fil utan att terminalutskriften ändras.
-* [ ] Parsning och matchning testas i `tests/` med mockade svar.
+* [x] Ett genererat lösenord kan skrivas ut och testas.
+* [x] Rapport kan sparas till fil utan att terminalutskriften ändras.
+* [x] Parsning och matchning testas i `tests/` med mockade svar.
