@@ -124,7 +124,7 @@ Two GitHub Actions workflows run on every push and pull request:
 
 | Workflow | File | Jobs |
 | --- | --- | --- |
-| `CI` | [.github/workflows/ci.yml](.github/workflows/ci.yml) | `test` (pytest on Python 3.11-3.14 plus an offline CLI smoke run), `lint` (pylint), `security` (bandit, pip-audit, detect-secrets) |
+| `CI` | [.github/workflows/ci.yml](.github/workflows/ci.yml) | `test` (pytest on Python 3.14 plus an offline CLI smoke run), `lint` (pylint), `security` (bandit, pip-audit, detect-secrets) |
 | `CodeQL` | [.github/workflows/codeql.yml](.github/workflows/codeql.yml) | GitHub's own Python analysis, also weekly; findings land in the Security tab instead of failing a job |
 
 What the checks do:
