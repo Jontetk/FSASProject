@@ -17,7 +17,7 @@ CodeQL) on every push and pull request.
 | Path | Purpose |
 | --- | --- |
 | `main.py` | Entire application: API check functions + CLI entry point |
-| `tests/` | `pytest` suite: COMB counting, HIBP range parsing and CLI behaviour, all offline |
+| `tests/` | `pytest` suite: COMB counting, HIBP range parsing, password requirements and CLI behaviour, all offline |
 | `pytest.ini` | Test config (`testpaths = tests`, `pythonpath = .`) so plain `pytest` works |
 | `requirements.txt` | Runtime and test dependencies (`requests`, `pytest`) |
 | `README.md` | Project description: features, requirements, setup, usage and how it works |
@@ -37,7 +37,9 @@ pip install -r requirements.txt
 
 python main.py            # prompts for the password/email/username to check
 python main.py --no-comb  # skip the COMB check, run HIBP only
-python main.py --offline  # skip all network checks (no results printed)
+python main.py --offline  # skip all network checks, print local password requirements
+python main.py --help     # show script information and available flags
+python main.py --version  # print FSASProject version 1
 
 pytest                    # run the offline test suite
 ```
@@ -56,10 +58,14 @@ to skip all network calls).
 - `checkHIBP(pass_input: str)` — HaveIBeenPwned k-anonymity range query: SHA-1 the
   input, send only the first 5 hex chars as the URL prefix, scan the returned range for the
   remaining suffix and return the occurrence count (`0` if absent).
-- `main()` — parses arguments (`--offline`, `--no-comb`), prints a plaintext-safety warning
+- `checkPasswordRequirements(pass_input: str)` — checks the minimum length, number,
+  capital letter and special character rules, then categorizes the result.
+- `print_web_results(...)` / `print_password_results(...)` — print the API and local
+  password requirement results.
+- `main()` — parses arguments (`--offline`, `--no-comb`, `--help`, `--version`), prints a plaintext-safety warning
   when COMB will run, reads user input, runs the enabled checks concurrently with a
   `ThreadPoolExecutor(max_workers=2)` (`--no-comb` skips `checkComb`, `--offline` skips the
-  whole executor), then prints the aligned results table for whichever checks ran.
+  whole executor), prints results and optionally saves the report.
 
 Keep new API checks in this style: one function per data source, `requests.get(..., timeout=10)`,
 `response.raise_for_status()`, a typed signature, and a Google-style docstring. Add the new
@@ -146,11 +152,19 @@ behaviour — and it needs network access, so leave it to whoever is reviewing:
 Expected shape of the output:
 
 ```text
-Check results
+API results
 ------------------------------
 COMB exact matches  : 1
 COMB close matches  : 4
 HIBP occurrences    : 12345
+
+Password requirements
+------------------------------
+Minimum 8 characters                  : PASS
+At least one number                   : PASS
+At least one capital letter           : PASS
+At least one special character        : PASS
+Overall category                      : PASS (0 of 4 rules broken)
 ```
 
 ## Git workflow
