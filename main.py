@@ -1,3 +1,5 @@
+"""Command line checker that reports how exposed a password or username already is."""
+
 import argparse
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
@@ -42,7 +44,7 @@ def checkHIBP(pass_input: str):
         int: The amount of matches
     """
 
-    sha1_hash = hashlib.sha1(pass_input.encode("utf-8")).hexdigest().upper()
+    sha1_hash = hashlib.sha1(pass_input.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix = sha1_hash[:5]
     suffix = sha1_hash[5:]
     response = requests.get(
@@ -70,7 +72,7 @@ def main():
 
     # Parses the arguments
     offline = False
-    no_comb = False 
+    no_comb = False
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--no-comb", action="store_true",)
@@ -97,7 +99,7 @@ def main():
             comb_matches = {}
             if comb_future is not None:
                 comb_matches["exact"], comb_matches["near"] = comb_future.result()
-            HIBP_matches = hibp_future.result()
+            hibp_matches = hibp_future.result()
 
 
         print("\nCheck results")
@@ -106,7 +108,7 @@ def main():
             if not no_comb:
                 print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
                 print(f"{'COMB close matches':20}: {comb_matches['near']}")
-            print(f"{'HIBP occurrences':20}: {HIBP_matches}")
+            print(f"{'HIBP occurrences':20}: {hibp_matches}")
         print()
         if not offline:
             if not no_comb:

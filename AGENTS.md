@@ -8,8 +8,9 @@ FSASProject is a small command-line password/username exposure checker written f
 Applied Script course. It takes one user input and queries two public breach APIs in
 parallel, then prints a summary of the results.
 
-Single-module script with a `pytest` suite in `tests/`; no packages, no build step and no
-linter/formatter configured.
+Single-module script with a `pytest` suite in `tests/`; no packages and no build step. GitHub
+Actions runs the test suite plus pylint and the security checks (bandit, pip-audit, detect-secrets,
+CodeQL) on every push and pull request.
 
 ## Repository layout
 
@@ -24,6 +25,8 @@ linter/formatter configured.
 | `.gitignore` | Ignores `.venv/*`, `.pytest_cache/`, `__pycache__/` |
 | `.github/skills/commit-push-pr/` | Agent skill: commit/push/PR workflow + PR body template |
 | `.github/skills/agent-issue-writer/` | Agent skill: turn a problem/TODO into a structured issue + issue body template |
+| `.github/workflows/ci.yml` | CI: pytest matrix (3.11-3.14), pylint, bandit, pip-audit, detect-secrets |
+| `.github/workflows/codeql.yml` | CodeQL Python analysis on push, pull request and weekly |
 
 ## Setup and running
 
@@ -77,6 +80,12 @@ in `tests/` that feeds it a canned response instead of calling the live api.
 - Output is plain `print()` aligned with `f"{'label':20}: {value}"`; no logging framework.
 - No secrets, credentials or API keys are used by these APIs — do not introduce any.
 - Never commit real passwords/personal data used for manual testing.
+- Hashes used only as lookup keys (the HIBP sha-1 range key) must be called with
+  `usedforsecurity=False`, otherwise bandit reports B324 and the CI security job fails.
+- Keep CI tooling (`pylint`, `bandit`, `pip-audit`, `detect-secrets`) out of `requirements.txt`;
+  the workflows install pinned versions themselves so the runtime requirements stay minimal.
+- Keep the code clean for the CI checks: `main.py` needs a module docstring and a 10/10 pylint
+  score, and function names stay camelCase (the workflows pass naming regexes that allow it).
 
 ## Testing / verification
 
@@ -100,7 +109,30 @@ pytest tests/test_cli.py -v   # a single module
   request (URL, params, `timeout`) whenever a change affects what is sent to an api.
 - Keep the suite deterministic: canned responses only, no live calls, and no real passwords or
   personal data in test inputs.
-- There is no CI configuration yet.
+
+`.github/workflows/ci.yml` runs the suite on Python 3.11-3.14 plus the checks below, and
+`.github/workflows/codeql.yml` adds CodeQL. Run the same checks locally before pushing:
+
+```powershell
+pip install "pylint==4.2.1" "bandit==1.9.4" "pip-audit==2.10.1" "detect-secrets==1.5.0"
+
+$rgx = '(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$'
+python -m pylint main.py --known-first-party=main --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --fail-under=10
+
+$env:PYTHONPATH = "."
+python -m pylint tests --known-first-party=main,conftest --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --disable=missing-function-docstring,redefined-outer-name,unused-argument --fail-under=10
+
+bandit -r main.py tests -s B101      # B101 skipped: the asserts are the test suite
+pip-audit -r requirements.txt --strict
+git ls-files -z | xargs -0 detect-secrets-hook
+```
+
+- pylint must reach 10/10 for `main.py` and for `tests/` (only pytest-specific rules are disabled
+  there: `missing-function-docstring`, `redefined-outer-name`, `unused-argument`).
+- bandit must report no issues, pip-audit must find no known vulnerability in `requirements.txt`,
+  and detect-secrets must find nothing in the tracked files.
+- CodeQL findings show up in the Security tab rather than failing a job; clear them instead of
+  leaving them open.
 
 After changing `main()`, also verify the script end to end (this does use the live APIs):
 

@@ -19,7 +19,8 @@ def run_cli(monkeypatch, capsys, api, fake_response):
     Returns a callable that takes the value and the command line arguments and gives
     back the printed output together with the prompts that were shown.
     """
-    suffix = hashlib.sha1(CHECKED_VALUE.encode("utf-8")).hexdigest().upper()[5:]
+    digest = hashlib.sha1(CHECKED_VALUE.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
+    suffix = digest[5:]
     api.add(
         COMB_URL,
         fake_response(
@@ -86,7 +87,7 @@ def test_checked_value_is_sent_to_both_checks(api, run_cli):
     comb_call = next(call for call in api.calls if call["url"] == COMB_URL)
     assert comb_call["params"]["query"] == "checked-value"
 
-    expected_prefix = hashlib.sha1(b"checked-value").hexdigest().upper()[:5]
+    expected_prefix = hashlib.sha1(b"checked-value", usedforsecurity=False).hexdigest().upper()[:5]
     assert any(url.endswith(f"/{expected_prefix}") for url in api.urls())
 
 

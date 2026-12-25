@@ -20,6 +20,8 @@ short summary of the hits.
 - Plain command-line output, no config files and no API keys required
 - Offline test suite (`pytest`) covering the match counting, the API requests and the
   command-line behaviour
+- GitHub Actions CI running the test suite, pylint and the security checks (bandit, pip-audit,
+  detect-secrets and CodeQL) on every push and pull request
 
 ## Planned features
 
@@ -116,13 +118,56 @@ that accidentally reaches for the live APIs fails instead of making a request.
 | [tests/test_hibp.py](tests/test_hibp.py) | `checkHIBP` with canned range bodies: found/absent suffix, blank lines, and the k-anonymity request (only the 5 character hash prefix is sent) |
 | [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompt text, plaintext warning, `--no-comb`, `--offline` and the printed result table |
 
+## CI
+
+Two GitHub Actions workflows run on every push and pull request:
+
+| Workflow | File | Jobs |
+| --- | --- | --- |
+| `CI` | [.github/workflows/ci.yml](.github/workflows/ci.yml) | `test` (pytest on Python 3.14 plus an offline CLI smoke run), `lint` (pylint), `security` (bandit, pip-audit, detect-secrets) |
+| `CodeQL` | [.github/workflows/codeql.yml](.github/workflows/codeql.yml) | GitHub's own Python analysis, also weekly; findings land in the Security tab instead of failing a job |
+
+What the checks do:
+
+- **pylint** — code quality. `main.py` is linted strictly and `tests/` with the pytest-specific
+  rules disabled (`missing-function-docstring`, `redefined-outer-name`, `unused-argument`). Both
+  must reach a 10/10 score, and the naming regexes allow the camelCase API functions.
+- **bandit** — Python static security analysis: hardcoded credentials, weak crypto, unsafe calls.
+  `B101` (assert used) is skipped because those asserts are the test suite.
+- **pip-audit** — matches `requirements.txt` against the PyPI advisory database; `--strict` fails
+  the run when a dependency has a known vulnerability.
+- **detect-secrets** — scans tracked files for leaked keys or tokens and fails on any hit.
+
+The CI tools are installed by the workflow with pinned versions instead of being added to
+`requirements.txt`, so the runtime requirements stay just `requests` and `pytest`. The same checks
+locally:
+
+```powershell
+pip install "pylint==4.2.1" "bandit==1.9.4" "pip-audit==2.10.1" "detect-secrets==1.5.0"
+
+$rgx = '(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$'
+python -m pylint main.py --known-first-party=main --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --fail-under=10
+
+$env:PYTHONPATH = "."
+python -m pylint tests --known-first-party=main,conftest --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --disable=missing-function-docstring,redefined-outer-name,unused-argument --fail-under=10
+
+bandit -r main.py tests -s B101
+pip-audit -r requirements.txt --strict
+git ls-files -z | xargs -0 detect-secrets-hook
+```
+
+`checkHIBP` hashes with `hashlib.sha1(..., usedforsecurity=False)`: the sha-1 digest is only the
+k-anonymity range key and never a security decision, which is what keeps bandit's `B324` quiet and
+lets the script run on FIPS-restricted Python builds.
+
 ## Notes
 
 - The COMB query sends the search term to the API in plaintext, so avoid checking a password
   you still actively use. The script warns about this before prompting; pass `--no-comb` or
   `--offline` to skip the COMB lookup entirely.
-- Everything lives in a single module, `main.py`, with no packages, build step or linter
-  configured; the `pytest` suite in [tests/](tests/) is the only extra tooling.
+- Everything lives in a single module, `main.py`, with no packages or build step; the `pytest`
+  suite in [tests/](tests/) and the CI workflows in [.github/workflows/](.github/workflows/) are
+  the extra tooling.
 
 ## License
 

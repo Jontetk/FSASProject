@@ -11,7 +11,7 @@ from conftest import HIBP_RANGE_URL
 
 def hibp_parts(value: str):
     """Splits a value into the sha-1 prefix and suffix the HIBP api works with."""
-    digest = hashlib.sha1(value.encode("utf-8")).hexdigest().upper()
+    digest = hashlib.sha1(value.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     return digest[:5], digest[5:]
 
 
