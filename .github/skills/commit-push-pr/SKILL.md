@@ -62,7 +62,7 @@ Default branch is `main`; never commit to it. Work on a topic branch named
 | --- | --- | --- |
 | `feat/` | new behaviour, flags, checks | `feat/offline-mode` |
 | `fix/` | bug fixes | `fix/hibp-range-parse` |
-| `docs/` | README, AGENTS.md, vision.md, comments | `docs/agents-start` |
+| `docs/` | README, AGENTS.md, VISION.md, comments | `docs/agents-start` |
 | `security/` | privacy/safety of data sent to APIs | `security/check-comb` |
 | `chore/` | dependencies, gitignore, tooling | `chore/add-pytest` |
 
