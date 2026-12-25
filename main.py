@@ -16,7 +16,7 @@ def checkComb(pass_input: str):
     Returns:
         int: The matches containing the exact same string and the ones that the string is a part of
     """
-    return 0,0
+
     response = requests.get(
         "https://api.proxynova.com/comb",
         params={"query": pass_input, "start": 0, "limit": 15},
@@ -52,7 +52,7 @@ def checkHIBP(pass_input: str):
         timeout=10,
     )
     response.raise_for_status()
-    return 0
+
     for line in response.text.splitlines():
         split_line = line.split(":")
         if split_line[0] == suffix:
@@ -62,7 +62,7 @@ def checkHIBP(pass_input: str):
 
 
 
-def main(): 
+def main():
     """
     Main function that handles the script,
 
@@ -71,7 +71,7 @@ def main():
     """
 
     # Parses the arguments
-    offline =  False
+    offline = False
     no_comb = False
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
@@ -89,7 +89,7 @@ def main():
 
     pass_input = input("Enter the password, email or username to be checked: ")
 
-    if not offline :
+    if not offline:
         with ThreadPoolExecutor(max_workers=2) as executor:
             comb_future = None
             if not no_comb:
