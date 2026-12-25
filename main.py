@@ -265,7 +265,7 @@ def main():
     args = parser.parse_args()
     offline = args.offline
     no_comb = args.no_comb
-    
+
     if not offline and not no_comb:
         print(
             "WARNING: the COMB check sends your input to the API in plaintext \n"
@@ -299,31 +299,22 @@ def main():
         print_web_results(comb_matches, no_comb, hibp_matches)
     print_password_results(password_requirements)
 
-        
+
     save_results = input("If you want to save the results to file please enter file name: ")
     if save_results:
         orig_stdout = sys.stdout
-        with open(save_results,"w") as sys.stdout:
+        with open(save_results,"w",encoding="utf-8") as sys.stdout:
             print("Results from password checker!")
             if no_comb:
                 print("The checker was run with the --no-comb flag")
             if offline:
                 print("The checker was run with the --offline flag")
             if generate:
-                print("The checker generated a password")   
+                print("The checker generated a password")
             if not offline:
                 print_web_results(comb_matches, no_comb, hibp_matches)
             print_password_results(password_requirements)
         sys.stdout = orig_stdout
-
-
-
-
-
-
-
-
-
 
 if __name__ == "__main__":
     main()
