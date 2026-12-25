@@ -1,14 +1,18 @@
 """End to end tests of main(): flags, prompting and printed output, without network use."""
 
 import hashlib
+import string
 from types import SimpleNamespace
 
 import pytest
 
 import main
-from conftest import COMB_URL, HIBP_RANGE_URL
+from conftest import COMB_URL, GENERATE_PROMPT, HIBP_RANGE_URL, SPECIAL_PROMPT
 
-PROMPT = "Enter the password, email or username to be checked: "
+PROMPT = (
+    "Enter the password, email or username to be checked, "
+    "leave empty to generate new password: "
+)
 CHECKED_VALUE = "password123"
 
 
@@ -38,9 +42,13 @@ def run_cli(monkeypatch, capsys, api, fake_response):
     prompts = []
 
     def run(value: str = CHECKED_VALUE, argv: tuple = ()):
+        answers = [value] if isinstance(value, str) else list(value)
+
         def fake_input(prompt=""):
             prompts.append(prompt)
-            return value
+            if not answers:
+                raise AssertionError("the cli asked for more input than the test provided")
+            return answers.pop(0)
 
         monkeypatch.setattr("builtins.input", fake_input)
         monkeypatch.setattr("sys.argv", ["main.py", *argv])
@@ -109,3 +117,38 @@ def test_offline_flag_makes_no_requests_and_prints_no_results(api, run_cli):
     assert "Check results" not in result.out
     assert "WARNING" not in result.out
     assert result.prompts == [PROMPT]
+
+
+def generated_password(out: str) -> str:
+    """Pulls the printed generated password out of the cli output."""
+    marker = "Your generated password is: "
+    return next(line[len(marker):] for line in out.splitlines() if line.startswith(marker))
+
+
+def test_empty_input_runs_the_generator_with_both_rules(run_cli):
+    result = run_cli(value=("", "12", "n"))
+
+    assert result.prompts == [PROMPT, GENERATE_PROMPT, SPECIAL_PROMPT]
+    assert len(generated_password(result.out)) == 12
+
+
+def test_generated_password_without_special_characters(run_cli):
+    result = run_cli(value=("", "16", "n"))
+
+    password = generated_password(result.out)
+    assert all(char in string.ascii_letters + string.digits for char in password)
+
+
+def test_generated_password_with_special_characters(run_cli):
+    result = run_cli(value=("", "16", "y"))
+
+    password = generated_password(result.out)
+    assert any(char in string.punctuation for char in password)
+
+
+def test_generated_password_is_checked_by_both_apis(api, run_cli):
+    result = run_cli(value=("", "10", "y"))
+
+    assert COMB_URL in api.urls()
+    assert any(url.startswith(HIBP_RANGE_URL) for url in api.urls())
+    assert "HIBP occurrences    : 0" in result.out

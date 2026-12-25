@@ -7,6 +7,8 @@ import main
 
 COMB_URL = "https://api.proxynova.com/comb"
 HIBP_RANGE_URL = "https://api.pwnedpasswords.com/range"
+GENERATE_PROMPT = "Please enter a password length between 8 and 64: "
+SPECIAL_PROMPT = "Do you want special characters (Y/n)? "
 
 
 class FakeResponse:

@@ -2,6 +2,8 @@
 
 import argparse
 import hashlib
+import secrets
+import string
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
@@ -61,6 +63,55 @@ def checkHIBP(pass_input: str):
     return 0
 
 
+def generate_password():
+    """
+    Generates a password with the secrets module (cryptographically secure randomness)
+
+    The password follows the two rules asked of the user: its length and whether it
+    may contain special characters. It is always built from lower case letters,
+    upper case letters and digits, and contains at least one of every character
+    class it was allowed to use.
+
+    Returns:
+        str: The generated password
+    """
+
+    print("\n------Generating password------")
+
+    # Rule 1: the length of the password
+    pass_length = None
+    while pass_length is None:
+        length_answer = input("Please enter a password length between 8 and 64: ")
+        try:
+            length = int(length_answer)
+        except ValueError:
+            continue
+
+        if 8 <= length <= 64:
+            pass_length = length
+
+    # Rule 2: whether special characters are allowed
+    special_characters = None
+    while special_characters is None:
+        special_answer = input("Do you want special characters (Y/n)? ").lower()
+        if special_answer in ("", "y"):
+            special_characters = True
+        elif special_answer == "n":
+            special_characters = False
+
+    alphabet = string.ascii_letters + string.digits
+    required_groups = [string.ascii_lowercase, string.ascii_uppercase, string.digits]
+    if special_characters:
+        alphabet += string.punctuation
+        required_groups.append(string.punctuation)
+
+    # Draw the whole password from secrets.choice and redraw it until every allowed
+    # character class is represented in it
+    while True:
+        gen_pass = "".join(secrets.choice(alphabet) for _ in range(pass_length))
+        if all(any(char in group for char in gen_pass) for group in required_groups):
+            return gen_pass
+
 
 def main():
     """
@@ -86,8 +137,13 @@ def main():
             "         Never enter a password you currently use anywhere.\n"
             "         Use --offline or --no-comb to disable the COMB check."
         )
-
-    pass_input = input("Enter the password, email or username to be checked: ")
+    pass_input = input(
+        "Enter the password, email or username to be checked, "
+        "leave empty to generate new password: "
+    )
+    if not pass_input:
+        pass_input = generate_password()
+        print(f"Your generated password is: {pass_input}")
 
     if not offline:
         with ThreadPoolExecutor(max_workers=2) as executor:
