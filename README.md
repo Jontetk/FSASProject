@@ -17,6 +17,9 @@ short summary of the hits.
   network calls
 - Prints a plaintext-safety warning before prompting, since the COMB query sends the input
   to the API unencrypted
+- Generates a password with `secrets` (cryptographically secure randomness) when the prompt
+  is left empty, following two rules asked of the user: the length (8-64 characters) and
+  whether special characters are allowed
 - Plain command-line output, no config files and no API keys required
 - Offline test suite (`pytest`) covering the match counting, the API requests and the
   command-line behaviour
@@ -64,7 +67,17 @@ COMB will actually run (i.e. neither `--offline` nor `--no-comb` is set).
 ### The script prompts for the value to check:
 
 ```text
-Enter the password, email or username to be checked:
+Enter the password, email or username to be checked, leave empty to generate new password:
+```
+
+Leaving it empty runs the password generator, which asks for the two rules and then prints
+the result (the generated password is checked against the APIs like any other input):
+
+```text
+------Generating password------
+Please enter a password length between 8 and 64: 16
+Do you want special characters (Y/n)? y
+Your generated password is: k7#Qm2vXp!9Ls4Bz
 ```
 
 ### Example output:
