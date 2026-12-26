@@ -49,8 +49,31 @@ def test_check_comb_sends_the_expected_request(api, fake_response):
     assert call["timeout"] == 10
 
 
-def test_check_comb_raises_when_the_api_errors(api, fake_response):
+def test_check_comb_returns_negative_counts_when_the_api_errors(api, fake_response):
     api.add(COMB_URL, fake_response(status_code=503))
 
-    with pytest.raises(requests.HTTPError):
-        main.checkComb("password123")
+    assert main.checkComb("password123") == (-1, -1)
+
+
+def test_check_comb_returns_negative_counts_when_the_request_times_out(api, monkeypatch):
+    def time_out(*args, **kwargs):
+        raise requests.Timeout("the request timed out")
+
+    monkeypatch.setattr(main.requests, "get", time_out)
+
+    assert main.checkComb("password123") == (-1, -1)
+
+
+def test_check_comb_returns_negative_counts_when_the_connection_fails(api, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise requests.ConnectionError("could not connect")
+
+    monkeypatch.setattr(main.requests, "get", refuse)
+
+    assert main.checkComb("password123") == (-1, -1)
+
+
+def test_check_comb_returns_negative_counts_on_a_malformed_payload(api, fake_response):
+    api.add(COMB_URL, fake_response(json_data={"error": "unknown query"}))
+
+    assert main.checkComb("password123") == (-1, -1)

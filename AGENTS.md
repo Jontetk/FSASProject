@@ -54,10 +54,11 @@ to skip all network calls).
 ## Code structure (`main.py`)
 
 - `checkComb(pass_input: str)` — queries the ProxyNova COMB API and returns
-  `(exact_matches, near_matches)` from the returned `lines` array.
+  `(exact_matches, near_matches)` from the returned `lines` array, or `(-1, -1)` when the api call
+  failed.
 - `checkHIBP(pass_input: str)` — HaveIBeenPwned k-anonymity range query: SHA-1 the
   input, send only the first 5 hex chars as the URL prefix, scan the returned range for the
-  remaining suffix and return the occurrence count (`0` if absent).
+  remaining suffix and return the occurrence count (`0` if absent, `-1` when the api call failed).
 - `checkPasswordRequirements(pass_input: str)` — checks the minimum length, number,
   capital letter and special character rules, then categorizes the result.
 - `print_web_results(...)` / `print_password_results(...)` — print the API and local
@@ -67,11 +68,12 @@ to skip all network calls).
   `ThreadPoolExecutor(max_workers=2)` (`--no-comb` skips `checkComb`, `--offline` skips the
   whole executor), prints results and optionally saves the report.
 
-Keep new API checks in this style: one function per data source, `requests.get(..., timeout=10)`,
-`response.raise_for_status()`, a typed signature, and a Google-style docstring. Add the new
-function to the executor in `main()` and to the printed output block, and guard it with the
-same `offline`/`no_comb` conditions so the flags still disable it. Add tests only when the
-user explicitly asks for them.
+Keep new API checks in this style: one function per data source, the `requests.get(..., timeout=10)`
+call, `response.raise_for_status()` and the response parsing all inside one `try` whose
+`except Exception` returns the `-1` unavailable sentinel, a typed signature and a Google-style
+docstring. Add the new function to the executor in `main()` and to the printed output
+block, and guard it with the same `offline`/`no_comb` conditions so the flags still disable it.
+Add tests only when the user explicitly asks for them.
 
 ## Conventions
 
@@ -79,6 +81,10 @@ user explicitly asks for them.
   standard library first, third-party deps only when genuinely needed (and then add them
   to `requirements.txt`).
 - Every network call must set an explicit `timeout` and call `raise_for_status()`.
+- A source whose request fails (error status, timeout, connection error or an unusable payload)
+  must not crash the run: the `requests.get` call, `raise_for_status()` and the response parsing
+  all stay inside the `try`, the check returns its `-1` sentinel and `print_web_results` prints
+  `"<source> was unavailable at this time, please try again later"` instead of the counts.
 - The COMB check sends the input to the API in plaintext; `main()` prints a warning before
   prompting and `--no-comb`/`--offline` disable it. Guard any new plaintext-sending check the
   same way.

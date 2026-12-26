@@ -5,6 +5,7 @@ import string
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 import main
 from conftest import COMB_URL, GENERATE_PROMPT, HIBP_RANGE_URL, SPECIAL_PROMPT
@@ -141,6 +142,67 @@ def test_no_comb_flag_skips_the_comb_check_and_its_warning(api, run_cli):
     assert "WARNING: the COMB check" not in result.out
     assert "COMB looks at the first 15 lines" not in result.out
     assert "HIBP counts breaches" in result.out
+
+
+def test_comb_unavailability_is_reported_instead_of_counts(api, fake_response, run_cli):
+    api.add(COMB_URL, fake_response(status_code=503))
+
+    result = run_cli()
+
+    assert "COMB was unavailable at this time, please try again later" in result.out
+    assert "COMB exact matches" not in result.out
+    assert "COMB close matches" not in result.out
+    assert "HIBP occurrences    : 7" in result.out
+    assert "Password requirements" in result.out
+
+
+def test_hibp_unavailability_is_reported_instead_of_counts(api, fake_response, run_cli):
+    api.add(HIBP_RANGE_URL, fake_response(status_code=429))
+
+    result = run_cli()
+
+    assert "HIBP was unavailable at this time, please try again later" in result.out
+    assert "HIBP occurrences" not in result.out
+    assert "COMB exact matches  : 1" in result.out
+    assert "Password requirements" in result.out
+
+
+def test_both_sources_unavailable_still_prints_password_results(api, fake_response, run_cli):
+    api.add(COMB_URL, fake_response(status_code=503))
+    api.add(HIBP_RANGE_URL, fake_response(status_code=429))
+
+    result = run_cli()
+
+    assert "COMB was unavailable at this time, please try again later" in result.out
+    assert "HIBP was unavailable at this time, please try again later" in result.out
+    assert "WARNING (2 of 4 rules broken)" in result.out
+
+
+def test_unreachable_apis_are_reported_as_unavailable(api, monkeypatch, run_cli):
+    def refuse(*args, **kwargs):
+        raise requests.ConnectionError("could not connect")
+
+    monkeypatch.setattr(main.requests, "get", refuse)
+
+    result = run_cli()
+
+    assert "COMB was unavailable at this time, please try again later" in result.out
+    assert "HIBP was unavailable at this time, please try again later" in result.out
+    assert "COMB exact matches" not in result.out
+    assert "HIBP occurrences" not in result.out
+    assert "Password requirements" in result.out
+
+
+def test_saved_report_records_unavailable_sources(tmp_path, api, fake_response, run_cli):
+    save_path = tmp_path / "unavailable-results.txt"
+    api.add(HIBP_RANGE_URL, fake_response(status_code=429))
+
+    run_cli(save=str(save_path))
+
+    output = save_path.read_text()
+    assert "HIBP was unavailable at this time, please try again later" in output
+    assert "HIBP occurrences" not in output
+    assert "COMB exact matches  : 1" in output
 
 
 def test_offline_flag_makes_no_requests_but_prints_password_results(api, run_cli):
