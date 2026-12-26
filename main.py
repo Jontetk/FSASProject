@@ -25,14 +25,17 @@ def checkComb(pass_input: str):
         params={"query": pass_input, "start": 0, "limit": 15},
         timeout=10,
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
 
-    lines = response.json()["lines"]
-    exact_matches = sum(line == pass_input for line in lines)
-    near_matches = sum(
-        line != pass_input and pass_input in line
-        for line in lines
-    )
+        lines = response.json()["lines"]
+        exact_matches = sum(line == pass_input for line in lines)
+        near_matches = sum(
+            line != pass_input and pass_input in line
+            for line in lines
+        )
+    except requests.RequestException:
+        return -1, -1
 
     return exact_matches, near_matches
 
@@ -54,12 +57,15 @@ def checkHIBP(pass_input: str):
         f"https://api.pwnedpasswords.com/range/{prefix}",
         timeout=10,
     )
-    response.raise_for_status()
+    try: 
+        response.raise_for_status()
 
-    for line in response.text.splitlines():
-        split_line = line.split(":")
-        if split_line[0] == suffix:
-            return int(split_line[1])
+        for line in response.text.splitlines():
+            split_line = line.split(":")
+            if split_line[0] == suffix:
+                return int(split_line[1])
+    except requests.RequestException:
+        return -1
 
     return 0
 
@@ -166,9 +172,15 @@ def print_web_results(comb_matches, no_comb, hibp_matches):
     print("-" * 30)
 
     if not no_comb:
-        print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
-        print(f"{'COMB close matches':20}: {comb_matches['near']}")
-    print(f"{'HIBP occurrences':20}: {hibp_matches}")
+        if comb_matches["exact"] == -1:
+            print("COMB was unavailable at this time, please try again later")
+        else:
+            print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
+            print(f"{'COMB close matches':20}: {comb_matches['near']}")
+    if hibp_matches == -1:
+        print("HIBP was unavailable at this time, please try again later")
+    else:
+        print(f"{'HIBP occurrences':20}: {hibp_matches}")
     print()
 
     if not no_comb:
