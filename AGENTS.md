@@ -70,10 +70,10 @@ to skip all network calls).
 
 Keep new API checks in this style: one function per data source, the `requests.get(..., timeout=10)`
 call, `response.raise_for_status()` and the response parsing all inside one `try` whose
-`except Exception` returns the `-1` unavailable sentinel, a typed signature and a Google-style
-docstring. Add the new function to the executor in `main()` and to the printed output
-block, and guard it with the same `offline`/`no_comb` conditions so the flags still disable it.
-Add tests only when the user explicitly asks for them.
+`except Exception` (with `# pylint: disable=broad-exception-caught`) returns the `-1` unavailable
+sentinel, a typed signature and a Google-style docstring. Add the new function to the executor in
+`main()` and to the printed output block, and guard it with the same `offline`/`no_comb` conditions
+so the flags still disable it. Add tests only when the user explicitly asks for them.
 
 ## Conventions
 
@@ -83,8 +83,10 @@ Add tests only when the user explicitly asks for them.
 - Every network call must set an explicit `timeout` and call `raise_for_status()`.
 - A source whose request fails (error status, timeout, connection error or an unusable payload)
   must not crash the run: the `requests.get` call, `raise_for_status()` and the response parsing
-  all stay inside the `try`, the check returns its `-1` sentinel and `print_web_results` prints
-  `"<source> was unavailable at this time, please try again later"` instead of the counts.
+  all stay inside the `try`, the check catches `Exception` and returns its `-1` sentinel, and
+  `print_web_results` prints `"<source> was unavailable at this time, please try again later"`
+  instead of the counts. Those two `except Exception:` lines carry
+  `# pylint: disable=broad-exception-caught`, the repository's only intentional pylint disable.
 - The COMB check sends the input to the API in plaintext; `main()` prints a warning before
   prompting and `--no-comb`/`--offline` disable it. Guard any new plaintext-sending check the
   same way.
@@ -144,7 +146,8 @@ instead and let CI find the rest.
 - `.github/workflows/codeql.yml` adds CodeQL; its findings show up in the Security tab rather than
   failing a job — clear them instead of leaving them open.
 - If a CI job fails, fix the code and push again. Do not add these tools to `requirements.txt`, do
-  not disable a check, and do not add `# nosec` unless the flagged line is genuinely intentional.
+  not disable a check, and do not add `# nosec` unless the flagged line is genuinely intentional
+  (the `broad-exception-caught` disable on the two api checks is exactly such a case).
 
 ### Optional manual run
 

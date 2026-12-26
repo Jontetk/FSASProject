@@ -35,7 +35,7 @@ def checkComb(pass_input: str):
             line != pass_input and pass_input in line
             for line in lines
         )
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         return -1, -1
 
     return exact_matches, near_matches
@@ -55,19 +55,19 @@ def checkHIBP(pass_input: str):
     sha1_hash = hashlib.sha1(pass_input.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix = sha1_hash[:5]
     suffix = sha1_hash[5:]
-    try: 
+    try:
         response = requests.get(
             f"https://api.pwnedpasswords.com/range/{prefix}",
             timeout=10,
         )
- 
+
         response.raise_for_status()
 
         for line in response.text.splitlines():
             split_line = line.split(":")
             if split_line[0] == suffix:
                 return int(split_line[1])
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         return -1
 
     return 0
