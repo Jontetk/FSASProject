@@ -2,7 +2,6 @@
 
 import hashlib
 
-import pytest
 import requests
 
 import main
@@ -61,8 +60,32 @@ def test_check_hibp_sends_only_the_five_character_prefix(api, fake_response):
     assert call["timeout"] == 10
 
 
-def test_check_hibp_raises_when_the_api_errors(api, fake_response):
+def test_check_hibp_returns_minus_one_when_the_api_errors(api, fake_response):
     api.add(HIBP_RANGE_URL, fake_response(status_code=429))
 
-    with pytest.raises(requests.HTTPError):
-        main.checkHIBP("password123")
+    assert main.checkHIBP("password123") == -1
+
+
+def test_check_hibp_returns_minus_one_when_the_request_times_out(api, monkeypatch):
+    def time_out(*args, **kwargs):
+        raise requests.Timeout("the request timed out")
+
+    monkeypatch.setattr(main.requests, "get", time_out)
+
+    assert main.checkHIBP("password123") == -1
+
+
+def test_check_hibp_returns_minus_one_when_the_connection_fails(api, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise requests.ConnectionError("could not connect")
+
+    monkeypatch.setattr(main.requests, "get", refuse)
+
+    assert main.checkHIBP("password123") == -1
+
+
+def test_check_hibp_returns_minus_one_on_a_malformed_count(api, fake_response):
+    _, suffix = hibp_parts("password123")
+    api.add(HIBP_RANGE_URL, fake_response(text=f"{suffix}:not-a-number"))
+
+    assert main.checkHIBP("password123") == -1

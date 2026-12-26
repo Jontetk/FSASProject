@@ -17,22 +17,26 @@ def checkComb(pass_input: str):
         str: An input to check against the api
     
     Returns:
-        int: The matches containing the exact same string and the ones that the string is a part of
+        tuple: The matches containing the exact same string and the ones that the string is a
+            part of, or (-1, -1) when the api could not be reached or answered with an error.
     """
+    try:
+        response = requests.get(
+            "https://api.proxynova.com/comb",
+            params={"query": pass_input, "start": 0, "limit": 15},
+            timeout=10,
+        )
 
-    response = requests.get(
-        "https://api.proxynova.com/comb",
-        params={"query": pass_input, "start": 0, "limit": 15},
-        timeout=10,
-    )
-    response.raise_for_status()
+        response.raise_for_status()
 
-    lines = response.json()["lines"]
-    exact_matches = sum(line == pass_input for line in lines)
-    near_matches = sum(
-        line != pass_input and pass_input in line
-        for line in lines
-    )
+        lines = response.json()["lines"]
+        exact_matches = sum(line == pass_input for line in lines)
+        near_matches = sum(
+            line != pass_input and pass_input in line
+            for line in lines
+        )
+    except Exception:  # pylint: disable=broad-exception-caught
+        return -1, -1
 
     return exact_matches, near_matches
 
@@ -44,22 +48,27 @@ def checkHIBP(pass_input: str):
         str: An input to check against the api
     
     Returns:
-        int: The amount of matches
+        int: The amount of matches, 0 when the value is absent from the returned range and -1
+            when the api could not be reached or answered with an error.
     """
 
     sha1_hash = hashlib.sha1(pass_input.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix = sha1_hash[:5]
     suffix = sha1_hash[5:]
-    response = requests.get(
-        f"https://api.pwnedpasswords.com/range/{prefix}",
-        timeout=10,
-    )
-    response.raise_for_status()
+    try:
+        response = requests.get(
+            f"https://api.pwnedpasswords.com/range/{prefix}",
+            timeout=10,
+        )
 
-    for line in response.text.splitlines():
-        split_line = line.split(":")
-        if split_line[0] == suffix:
-            return int(split_line[1])
+        response.raise_for_status()
+
+        for line in response.text.splitlines():
+            split_line = line.split(":")
+            if split_line[0] == suffix:
+                return int(split_line[1])
+    except Exception:  # pylint: disable=broad-exception-caught
+        return -1
 
     return 0
 
@@ -157,18 +166,25 @@ def print_web_results(comb_matches, no_comb, hibp_matches):
     Prints the results from the COMB and HIBP web checks.
 
     Args:
-        comb_matches (dict): Exact and near COMB match counts.
+        comb_matches (dict): Exact and near COMB match counts. A count of -1 means the api was
+            unavailable and an unavailability note is printed instead of the counts.
         no_comb (bool): Whether the COMB check was disabled.
-        hibp_matches (int): The HIBP occurrence count.
+        hibp_matches (int): The HIBP occurrence count, or -1 when that api was unavailable.
     """
 
     print("\nAPI results")
     print("-" * 30)
 
     if not no_comb:
-        print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
-        print(f"{'COMB close matches':20}: {comb_matches['near']}")
-    print(f"{'HIBP occurrences':20}: {hibp_matches}")
+        if comb_matches["exact"] == -1:
+            print("COMB was unavailable at this time, please try again later")
+        else:
+            print(f"{'COMB exact matches':20}: {comb_matches['exact']}")
+            print(f"{'COMB close matches':20}: {comb_matches['near']}")
+    if hibp_matches == -1:
+        print("HIBP was unavailable at this time, please try again later")
+    else:
+        print(f"{'HIBP occurrences':20}: {hibp_matches}")
     print()
 
     if not no_comb:

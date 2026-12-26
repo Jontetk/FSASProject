@@ -13,6 +13,10 @@ short summary of the hits.
 - Queries **HaveIBeenPwned** with a SHA-1 k-anonymity range request, so the full hash of
   the input is never sent to the API
 - Runs both lookups concurrently with a `ThreadPoolExecutor(max_workers=2)`
+- Degrades gracefully when an api call fails (error status, timeout, connection problem or an
+  unusable payload): COMB reports `COMB was unavailable at this time, please try again later` and
+  HIBP reports `HIBP was unavailable at this time, please try again later`, and the other checks
+  still run
 - `--no-comb` flag to skip the COMB lookup (HIBP only) and `--offline` flag to skip all
   network calls
 - Prints a plaintext-safety warning before prompting, since the COMB query sends the input
@@ -115,6 +119,18 @@ After printing the results, the script asks for an optional file name. If a name
 the report is saved to that file. The saved report records whether `--no-comb`, `--offline`
 or password generation was used.
 
+### Example output when one api is down:
+
+```text
+API results
+------------------------------
+COMB was unavailable at this time, please try again later
+HIBP occurrences    : 12345
+```
+
+A source whose request fails is reported instead of crashing: the other check and the password
+requirements still run, and the same note is written to a saved report.
+
 ### Flags:
 
 - `--no-comb` skips the COMB lookup and reports HIBP only.
@@ -133,10 +149,10 @@ Non-interactive run (the value is read from stdin):
 
 | Function | Data source | Result |
 | --- | --- | --- |
-| `checkComb(pass_input)` | `api.proxynova.com/comb` | Number of exact matches and near matches among the returned `lines` |
-| `checkHIBP(pass_input)` | `api.pwnedpasswords.com/range/<prefix>` | Occurrence count for the input, or `0` when absent |
+| `checkComb(pass_input)` | `api.proxynova.com/comb` | Number of exact matches and near matches among the returned `lines`, or `(-1, -1)` when the api call failed |
+| `checkHIBP(pass_input)` | `api.pwnedpasswords.com/range/<prefix>` | Occurrence count for the input, `0` when absent and `-1` when the api call failed |
 | `checkPasswordRequirements(pass_input)` | Local check | Minimum-length, number, capital-letter and special-character results with an overall category |
-| `print_web_results(comb_matches, no_comb, hibp_matches)` | — | Prints the enabled API result sections and their explanations |
+| `print_web_results(comb_matches, no_comb, hibp_matches)` | — | Prints the enabled API result sections, an unavailability note for any failed source and their explanations |
 | `print_password_results(password_requirements)` | — | Prints rule results, the overall category and warnings |
 | `main()` | — | Parses arguments, reads the input, runs enabled checks, prints results and optionally saves a report |
 
@@ -157,10 +173,10 @@ that accidentally reaches for the live APIs fails instead of making a request.
 
 | Test module | Covers |
 | --- | --- |
-| [tests/test_comb.py](tests/test_comb.py) | `checkComb` with canned `lines` payloads: exact/close counting and the request it makes (params, timeout, error handling) |
-| [tests/test_hibp.py](tests/test_hibp.py) | `checkHIBP` with canned range bodies: found/absent suffix, blank lines, and the k-anonymity request (only the 5 character hash prefix is sent) |
+| [tests/test_comb.py](tests/test_comb.py) | `checkComb` with canned `lines` payloads: exact/close counting, the request it makes (params, timeout) and the `(-1, -1)` result for an api error, timeout, connection failure or malformed payload |
+| [tests/test_hibp.py](tests/test_hibp.py) | `checkHIBP` with canned range bodies: found/absent suffix, blank lines, the k-anonymity request (only the 5 character hash prefix is sent) and the `-1` result for an api error, timeout, connection failure or malformed count |
 | [tests/test_password.py](tests/test_password.py) | Password generation and the four local password requirements, category thresholds and printed warnings |
-| [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompts, API checks, password output, save reports, generated-password information, `--no-comb`, `--offline`, `--help` and `--version` |
+| [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompts, API checks, password output, unavailable-source reporting, save reports, generated-password information, `--no-comb`, `--offline`, `--help` and `--version` |
 
 ## CI
 
