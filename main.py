@@ -1,5 +1,6 @@
 """Command line checker that reports how exposed a password or username already is."""
 
+import os
 import sys
 import argparse
 import hashlib
@@ -71,6 +72,69 @@ def checkHIBP(pass_input: str):
         return -1
 
     return 0
+
+
+def scanWordlistFile(file_path: str, pass_input: str):
+    """
+    Scans one wordlist file for lines that are the same as the input.
+
+    Args:
+        file_path (str): Path of the wordlist file to read.
+        pass_input (str): The value to look for in the file.
+
+    Returns:
+        list: One dict per matching line with the file name, the line number and the line. An
+            unreadable file returns an empty list instead of stopping the scan.
+    """
+
+    matches = []
+    try:
+        with open(file_path, "r", encoding="utf-8") as wordlist_file:
+            for line_number, line in enumerate(wordlist_file, start=1):
+                stripped_line = line.strip()
+                if stripped_line == pass_input:
+                    matches.append(
+                        {
+                            "file": os.path.basename(file_path),
+                            "line": line_number,
+                            "text": stripped_line,
+                        }
+                    )
+    except OSError:
+        return []
+
+    return matches
+
+def scanWordlist(pass_input: str):
+    """
+    Scans every file in the wordlist directory in parallel for the input.
+
+    Args:
+        pass_input (str): The value to look for in the wordlist files.
+
+    Returns:
+        list: One dict per matching line with the file name, the line number and the line, or
+            None when the wordlist directory is missing or contains no files to scan.
+    """
+
+    if not os.path.isdir("wordlists"):
+        return None
+
+    try:
+        files = [entry.path for entry in os.scandir("wordlists") if entry.is_file()]
+    except OSError:
+        return None
+
+    if not files:
+        return None
+
+    matches = []
+    with ThreadPoolExecutor(max_workers=min(8, len(files))) as executor:
+        for file_matches in executor.map(scanWordlistFile, files, [pass_input] * len(files)):
+            matches.extend(file_matches)
+
+    matches.sort(key=lambda match: (match["file"], match["line"]))
+    return matches
 
 
 def checkPasswordRequirements(pass_input: str):
@@ -194,6 +258,36 @@ def print_web_results(comb_matches, no_comb, hibp_matches):
     print("HIBP counts breaches where the checked password was exposed.")
 
 
+def print_wordlist_results(wordlist_matches):
+    """
+    Prints every wordlist occurrence of the checked value and the file it was found in.
+
+    Args:
+        wordlist_matches (list): Matches returned by scanWordlist, each holding the file name,
+            the line number and the matching line. None means the wordlist directory was missing
+            or empty and nothing is printed.
+    """
+
+    if wordlist_matches is None:
+        return
+
+    print("\nWordlist results")
+    print("-" * 30)
+
+    if not wordlist_matches:
+        print("No line in the wordlists files is the same as the checked value")
+        print()
+        return
+
+    matching_files = {match["file"] for match in wordlist_matches}
+    print(f"{'Wordlist matches':20}: {len(wordlist_matches)}")
+    print(f"{'Matching files':20}: {len(matching_files)}")
+    print()
+    for match in wordlist_matches:
+        print(f"{match['file']:24}: line {match['line']:>5}: {match['text']}")
+    print()
+
+
 def print_password_results(password_requirements):
     """
     Prints the password requirements check results.
@@ -313,6 +407,9 @@ def main():
             hibp_matches = hibp_future.result()
 
         print_web_results(comb_matches, no_comb, hibp_matches)
+
+    wordlist_matches = scanWordlist(pass_input)
+    print_wordlist_results(wordlist_matches)
     print_password_results(password_requirements)
 
 
@@ -329,6 +426,7 @@ def main():
                 print("The checker generated a password")
             if not offline:
                 print_web_results(comb_matches, no_comb, hibp_matches)
+            print_wordlist_results(wordlist_matches)
             print_password_results(password_requirements)
         sys.stdout = orig_stdout
 
