@@ -1,3 +1,7 @@
 .venv/*
 .pytest_cache/
 __pycache__/
+
+# Wordlists are dropped in by whoever runs the script, only the placeholder is tracked
+wordlists/*
+!wordlists/PLACE_WORDLISTS_HERE!

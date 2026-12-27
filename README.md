@@ -3,8 +3,8 @@
 The project for the Applied Script course: a small command-line tool that checks how
 exposed a password, email address or username already is in publicly known breach data.
 
-You type one value, the script queries two public breach APIs in parallel, and prints a
-short summary of the hits.
+You type one value, the script queries two public breach APIs in parallel, scans every wordlist
+file in the local `wordlists/` folder, and prints a short summary of the hits.
 
 ## Features
 
@@ -13,12 +13,21 @@ short summary of the hits.
 - Queries **HaveIBeenPwned** with a SHA-1 k-anonymity range request, so the full hash of
   the input is never sent to the API
 - Runs both lookups concurrently with a `ThreadPoolExecutor(max_workers=2)`
+- Scans every file in the local `wordlists/` folder in parallel (one thread per file, up to
+  eight) for a line that is exactly the checked value, and reports every hit with its file name
+  and line number. The scan runs after the API calls and stops reading a file at its first hit,
+  since one hit already says the value is in that list
+- Reads the wordlists as bytes and compares them with both the utf-8 and the latin-1 encodings of
+  the input, which is what lets a mixed encoding list be scanned without a
+  `UnicodeDecodeError`. A byte order mark in front of the first line is ignored
+- Skips the wordlist scan when the folder is missing or holds no files, and reports it as
+  `No wordlists available to scan`
 - Degrades gracefully when an api call fails (error status, timeout, connection problem or an
   unusable payload): COMB reports `COMB was unavailable at this time, please try again later` and
   HIBP reports `HIBP was unavailable at this time, please try again later`, and the other checks
   still run
-- `--no-comb` flag to skip the COMB lookup (HIBP only) and `--offline` flag to skip all
-  network calls
+- `--no-comb` flag to skip the COMB lookup (HIBP only) and `--offline` flag to skip all network
+  calls (the wordlist scan and the local password rules still run)
 - Prints a plaintext-safety warning before prompting, since the COMB query sends the input
   to the API unencrypted
 - Generates a password with `secrets` (cryptographically secure randomness) when the prompt
@@ -28,6 +37,9 @@ short summary of the hits.
   at least one number, one capital letter and one special character
 - Categorizes the password as `PASS`, `WARNING` or `CRITICAL` according to how many rules
   are broken, and prints a warning for every failed rule
+- Asks whether to check another value when the checked one did not pass all checks, i.e. a
+  source matched it or a password rule was broken. An api that was unavailable is not counted
+  as a failure
 - Optionally saves the report to a file and records whether `--no-comb`, `--offline` or
   password generation was used
 - Provides `--help` and `--version` flags that exit immediately
@@ -37,15 +49,6 @@ short summary of the hits.
 - GitHub Actions CI running the test suite, pylint and the security checks (bandit, pip-audit,
   detect-secrets and CodeQL) on every push and pull request
 
-## Planned features
-
-- **Local wordlist checks**: compare the input against a folder of wordlists (e.g. common
-  password lists such as SecLists/rockyou style files) and report in how many lists the
-  value appears, so passwords that are only guessable through dictionary attacks are also
-  flagged
-- **`--offline` mode**: it currently skips both API calls and still prints the local password
-  requirements. The planned local wordlist checks would extend offline mode with dictionary
-  and breach-corpus comparisons
 
 ## Requirements
 
@@ -54,6 +57,9 @@ short summary of the hits.
 - `pytest` (also in `requirements.txt`) to run the test suite
 - Network access: both checks call live third-party APIs, so results are not deterministic
   (the test suite does not need network access)
+- Wordlists are optional: drop your own lists into a `wordlists/` folder next to `main.py`. The
+  repository tracks only the placeholder file [wordlists/PLACE_WORDLISTS_HERE!](wordlists/PLACE_WORDLISTS_HERE!)
+  and ignores every other file in that folder, so the lists you use never end up in git
 
 ## Setup
 
@@ -77,6 +83,10 @@ Before prompting, the script prints a warning that the COMB check sends the inpu
 in plaintext, so do not enter a password you currently use. The warning only appears when
 COMB will actually run (i.e. neither `--offline` nor `--no-comb` is set).
 
+The wordlist part reads every file directly inside the `wordlists/` folder next to `main.py`.
+When that folder is missing or holds no files the section simply reports it and the rest of the
+run continues as usual.
+
 ### The script prompts for the value to check:
 
 ```text
@@ -93,57 +103,19 @@ Do you want special characters (Y/n)? y
 Your generated password is: k7#Qm2vXp!9Ls4Bz
 ```
 
-### Example output:
 
-```text
-API results
-------------------------------
-COMB exact matches  : 1
-COMB close matches  : 4
-HIBP occurrences    : 12345
-
-Password requirements
-------------------------------
-Length
-Minimum 8 characters                  : PASS
-Character types
-At least one number                   : PASS
-At least one capital letter           : PASS
-At least one special character        : PASS
-Overall category                      : PASS (0 of 4 rules broken)
-
-All password requirements are met.
-```
-
-After printing the results, the script asks for an optional file name. If a name is entered,
-the report is saved to that file. The saved report records whether `--no-comb`, `--offline`
-or password generation was used.
-
-### Example output when one api is down:
-
-```text
-API results
-------------------------------
-COMB was unavailable at this time, please try again later
-HIBP occurrences    : 12345
-```
-
-A source whose request fails is reported instead of crashing: the other check and the password
-requirements still run, and the same note is written to a saved report.
 
 ### Flags:
 
 - `--no-comb` skips the COMB lookup and reports HIBP only.
-- `--offline` skips both API calls, so no network access is used. Local password requirements
-  are still printed.
+- `--offline` skips both API calls, so no network access is used. The wordlist scan and the local
+  password requirements are still printed.
 - `--help` displays script information and the available flags, then exits.
 - `--version` prints `FSASProject version 1`, then exits.
 
-Non-interactive run (the value is read from stdin):
+Non-interactive run (the script reads the value, the optional file name and the restart answer
+from stdin):
 
-```powershell
-"password123" | python main.py
-```
 
 ## How it works
 
@@ -151,13 +123,23 @@ Non-interactive run (the value is read from stdin):
 | --- | --- | --- |
 | `checkComb(pass_input)` | `api.proxynova.com/comb` | Number of exact matches and near matches among the returned `lines`, or `(-1, -1)` when the api call failed |
 | `checkHIBP(pass_input)` | `api.pwnedpasswords.com/range/<prefix>` | Occurrence count for the input, `0` when absent and `-1` when the api call failed |
+| `scanWordlistFile(file_path, pass_input)` | One file in `wordlists/` | At most one hit with the file name, the line number and the line. The file is read as bytes and compared with the utf-8 and latin-1 encodings of the input, and the scan stops at the first hit |
+| `scanWordlist(pass_input)` | Every file in `wordlists/` | The hits of all files sorted by file name and line number, scanned with up to eight threads, or `None` when the folder is missing or holds no files |
 | `checkPasswordRequirements(pass_input)` | Local check | Minimum-length, number, capital-letter and special-character results with an overall category |
 | `print_web_results(comb_matches, no_comb, hibp_matches)` | — | Prints the enabled API result sections, an unavailability note for any failed source and their explanations |
+| `print_wordlist_results(wordlist_matches)` | — | Prints the match and file counts and one line per hit, or the note used when no wordlist was scanned |
 | `print_password_results(password_requirements)` | — | Prints rule results, the overall category and warnings |
-| `main()` | — | Parses arguments, reads the input, runs enabled checks, prints results and optionally saves a report |
+| `parseArguments()` | Command line | The `--offline` and `--no-comb` flags |
+| `checkFailed(...)` | Results of the run | `True` when a source matched the value or a password rule was broken |
+| `askForRestart()` | User input | Whether the script should check another value |
+| `saveReport(save_results, offline, no_comb, generate, results)` | File | Writes the same report to a file instead of to the terminal |
+| `main()` | — | Parses arguments, reads the input, runs the checks, prints results, optionally saves a report and repeats the run when the value did not pass all checks |
 
 `checkHIBP` SHA-1 hashes the input and sends only the first 5 hex characters; the returned
 range is scanned locally for the remaining suffix.
+
+The two api lookups run concurrently, and the wordlist scan starts after they are done. It is
+concurrent over the files instead: one thread per wordlist file, at most eight at a time.
 
 ## Tests
 
@@ -176,7 +158,13 @@ that accidentally reaches for the live APIs fails instead of making a request.
 | [tests/test_comb.py](tests/test_comb.py) | `checkComb` with canned `lines` payloads: exact/close counting, the request it makes (params, timeout) and the `(-1, -1)` result for an api error, timeout, connection failure or malformed payload |
 | [tests/test_hibp.py](tests/test_hibp.py) | `checkHIBP` with canned range bodies: found/absent suffix, blank lines, the k-anonymity request (only the 5 character hash prefix is sent) and the `-1` result for an api error, timeout, connection failure or malformed count |
 | [tests/test_password.py](tests/test_password.py) | Password generation and the four local password requirements, category thresholds and printed warnings |
-| [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompts, API checks, password output, unavailable-source reporting, save reports, generated-password information, `--no-comb`, `--offline`, `--help` and `--version` |
+| [tests/test_wordlist.py](tests/test_wordlist.py) | `scanWordlistFile` and `scanWordlist` against wordlist files written into a temporary folder: whole-line matching, the first hit per file, byte order marks, CRLF, latin-1 and utf-8 entries, scanning past an illegal byte sequence and the `None` result for a missing or empty `wordlists/` folder |
+| [tests/test_cli.py](tests/test_cli.py) | `main()` end to end: prompts, API checks, wordlist output, password output, unavailable-source reporting, save reports, generated-password information, the restart question, `--no-comb`, `--offline`, `--help` and `--version` |
+
+The CLI tests replace `scanWordlist` with a stub, so they never read the `wordlists/` folder of
+the repository, and they answer the restart question with `n` unless a test asks for another
+answer. The real file scanning is tested in [tests/test_wordlist.py](tests/test_wordlist.py),
+which works in a temporary folder.
 
 ## CI
 
@@ -225,6 +213,13 @@ lets the script run on FIPS-restricted Python builds.
 - The COMB query sends the search term to the API in plaintext, so avoid checking a password
   you still actively use. The script warns about this before prompting; pass `--no-comb` or
   `--offline` to skip the COMB lookup entirely.
+- Wordlists are read as bytes on purpose. Released lists such as `rockyou.txt` mix utf-8 with
+  single byte encodings, so a text read raises `UnicodeDecodeError` on the first illegal byte
+  sequence (`0xf1` is a valid utf-8 lead byte but not a valid sequence on its own). Matching the
+  bytes of the input instead of decoding the whole file keeps every entry comparable, and only a
+  matching line is decoded with `errors="replace"` for printing.
+- The wordlist scan only looks at the files directly inside `wordlists/`, and only reports the
+  first hit in each file, which keeps a large list from being read past the entry that matters.
 - Everything lives in a single module, `main.py`, with no packages or build step; the `pytest`
   suite in [tests/](tests/) and the CI workflows in [.github/workflows/](.github/workflows/) are
   the extra tooling.

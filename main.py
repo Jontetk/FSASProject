@@ -76,7 +76,7 @@ def checkHIBP(pass_input: str):
 
 def scanWordlistFile(file_path: str, pass_input: str):
     """
-    Scans one wordlist file for lines that are the same as the input.
+    Scans one wordlist file for the input and stops at the first line that is the same as it.
 
     The file is read as bytes because released wordlists mix utf-8 with
     legacy single byte encodings, which makes a text read raise on the first illegal byte
@@ -88,8 +88,10 @@ def scanWordlistFile(file_path: str, pass_input: str):
         pass_input (str): The value to look for in the file.
 
     Returns:
-        list: One dict per matching line with the file name, the line number and the line. An
-            unreadable file returns an empty list instead of stopping the scan.
+        list: At most one dict with the file name, the line number and the matching line. The scan
+            stops at the first hit in the file, since one hit already says the value is leaked and
+            the files can be very large. An unreadable file returns an empty list instead of
+            stopping the scan.
     """
 
     search_values = [pass_input.encode("utf-8")]
@@ -131,8 +133,9 @@ def scanWordlist(pass_input: str):
         pass_input (str): The value to look for in the wordlist files.
 
     Returns:
-        list: One dict per matching line with the file name, the line number and the line, or
-            None when the wordlist directory is missing or contains no files to scan.
+        list: At most one dict per scanned file with the file name, the line number and the
+            matching line, sorted by file name and line number, or None when the wordlist
+            directory is missing or contains no files to scan.
     """
 
     if not os.path.isdir("wordlists"):
@@ -278,12 +281,12 @@ def print_web_results(comb_matches, no_comb, hibp_matches):
 
 def print_wordlist_results(wordlist_matches):
     """
-    Prints every wordlist occurrence of the checked value and the file it was found in.
+    Prints the wordlist hits and the file each one was found in.
 
     Args:
         wordlist_matches (list): Matches returned by scanWordlist, each holding the file name,
             the line number and the matching line. None means the wordlist directory was missing
-            or empty and nothing is printed.
+            or held no files, which is printed as a note instead of the hits.
     """
 
     print("\nWordlist results")
@@ -291,9 +294,8 @@ def print_wordlist_results(wordlist_matches):
 
     if wordlist_matches is None:
         print("No wordlists available to scan")
+        print()
         return
-
-
 
     if not wordlist_matches:
         print("No line in the wordlists files is the same as the checked value")
