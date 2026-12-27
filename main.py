@@ -114,7 +114,7 @@ def scanWordlistFile(file_path: str, pass_input: str):
                             "file": os.path.basename(file_path),
                             "line": line_number,
                             "text": stripped_line.decode("utf-8", errors="replace"),
-                        } 
+                        }
                     )
                     return matches
 
@@ -403,54 +403,76 @@ def main():
             "         Never enter a password you currently use anywhere.\n"
             "         Use --offline or --no-comb to disable the COMB check."
         )
-    pass_input = input(
-        "Enter the password, email or username to be checked, "
-        "leave empty to generate new password: "
-    )
-    generate = False
-    if not pass_input:
-        generate = True
-        pass_input = generate_password()
-        print(f"Your generated password is: {pass_input}")
-    password_requirements = checkPasswordRequirements(pass_input)
-    comb_matches = None
-    hibp_matches = None
-    if not offline:
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            comb_future = None
-            if not no_comb:
-                comb_future = executor.submit(checkComb, pass_input)
+    run = True
+    while run:
+        pass_input = input(
+            "Enter the password, email or username to be checked, "
+            "leave empty to generate new password: "
+        )
+        generate = False
+        if not pass_input:
+            generate = True
+            pass_input = generate_password()
+            print(f"Your generated password is: {pass_input}")
+        password_requirements = checkPasswordRequirements(pass_input)
+        comb_matches = None
+        hibp_matches = None
+        if not offline:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                comb_future = None
+                if not no_comb:
+                    comb_future = executor.submit(checkComb, pass_input)
 
-            hibp_future = executor.submit(checkHIBP, pass_input)
-            comb_matches = {}
-            if comb_future is not None:
-                comb_matches["exact"], comb_matches["near"] = comb_future.result()
-            hibp_matches = hibp_future.result()
+                hibp_future = executor.submit(checkHIBP, pass_input)
+                comb_matches = {}
+                if comb_future is not None:
+                    comb_matches["exact"], comb_matches["near"] = comb_future.result()
+                hibp_matches = hibp_future.result()
 
-        print_web_results(comb_matches, no_comb, hibp_matches)
+            print_web_results(comb_matches, no_comb, hibp_matches)
 
-    wordlist_matches = scanWordlist(pass_input)
-    print_wordlist_results(wordlist_matches)
-    print_password_results(password_requirements)
+        wordlist_matches = scanWordlist(pass_input)
+        print_wordlist_results(wordlist_matches)
+        print_password_results(password_requirements)
 
 
-    save_results = input("If you want to save the results to file please enter file name: ")
-    if save_results:
-        orig_stdout = sys.stdout
-        with open(save_results,"w",encoding="utf-8") as sys.stdout:
-            print("Results from password checker!")
-            if no_comb:
-                print("The checker was run with the --no-comb flag")
-            if offline:
-                print("The checker was run with the --offline flag")
-            if generate:
-                print("The checker generated a password")
-            if not offline:
-                print_web_results(comb_matches, no_comb, hibp_matches)
-            print_wordlist_results(wordlist_matches)
-            print_password_results(password_requirements)
-        sys.stdout = orig_stdout
-    
+        save_results = input("If you want to save the results to file please enter file name: ")
+        if save_results:
+            orig_stdout = sys.stdout
+            with open(save_results,"w",encoding="utf-8") as sys.stdout:
+                print("Results from password checker!")
+                if no_comb:
+                    print("The checker was run with the --no-comb flag")
+                if offline:
+                    print("The checker was run with the --offline flag")
+                if generate:
+                    print("The checker generated a password")
+                if not offline:
+                    print_web_results(comb_matches, no_comb, hibp_matches)
+                print_wordlist_results(wordlist_matches)
+                print_password_results(password_requirements)
+            sys.stdout = orig_stdout
+
+        comb_hit = bool(comb_matches) and (comb_matches["exact"] > 0 or comb_matches["near"] > 0)
+        hibp_hit = hibp_matches is not None and hibp_matches > 0
+        wordlist_hit = bool(wordlist_matches)
+        rules_broken = password_requirements["broken_rules"] > 0
+
+        if comb_hit or hibp_hit or wordlist_hit or rules_broken:
+            restart = None
+            while restart is None:
+                restart_input = input(
+                    "Your password did not pass all checks, restart (Y/n)? "
+                ).lower()
+                if restart_input in ("", "y"):
+                    restart = True
+                    run = True
+                elif restart_input == "n":
+                    run = False
+                    restart = False
+        else:
+            run = False
+            
 
 if __name__ == "__main__":
     main()
