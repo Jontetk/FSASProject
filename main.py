@@ -268,11 +268,14 @@ def print_wordlist_results(wordlist_matches):
             or empty and nothing is printed.
     """
 
-    if wordlist_matches is None:
-        return
-
     print("\nWordlist results")
     print("-" * 30)
+
+    if wordlist_matches is None:
+        print("No wordlists available to scan")
+        return
+
+
 
     if not wordlist_matches:
         print("No line in the wordlists files is the same as the checked value")
@@ -429,6 +432,7 @@ def main():
             print_wordlist_results(wordlist_matches)
             print_password_results(password_requirements)
         sys.stdout = orig_stdout
+    
 
 if __name__ == "__main__":
     main()
