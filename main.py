@@ -78,6 +78,11 @@ def scanWordlistFile(file_path: str, pass_input: str):
     """
     Scans one wordlist file for lines that are the same as the input.
 
+    The file is read as bytes because released wordlists mix utf-8 with
+    legacy single byte encodings, which makes a text read raise on the first illegal byte
+    sequence. The input is compared with its utf-8 and latin-1 encodings so both kinds of file
+    are matched, and only a matching line is decoded for printing.
+
     Args:
         file_path (str): Path of the wordlist file to read.
         pass_input (str): The value to look for in the file.
@@ -87,19 +92,32 @@ def scanWordlistFile(file_path: str, pass_input: str):
             unreadable file returns an empty list instead of stopping the scan.
     """
 
+    search_values = [pass_input.encode("utf-8")]
+    try:
+        latin1_value = pass_input.encode("latin-1")
+    except UnicodeEncodeError:
+        latin1_value = None
+    if latin1_value is not None and latin1_value not in search_values:
+        search_values.append(latin1_value)
+
     matches = []
     try:
-        with open(file_path, "r", encoding="utf-8") as wordlist_file:
-            for line_number, line in enumerate(wordlist_file, start=1):
-                stripped_line = line.strip()
-                if stripped_line == pass_input:
+        with open(file_path, "rb") as wordlist_file:
+            for line_number, raw_line in enumerate(wordlist_file, start=1):
+                stripped_line = raw_line.strip()
+                if line_number == 1:
+                    # Wordlist files frequently start with a byte order mark
+                    stripped_line = stripped_line.removeprefix(b"\xef\xbb\xbf")
+                if stripped_line in search_values:
                     matches.append(
                         {
                             "file": os.path.basename(file_path),
                             "line": line_number,
-                            "text": stripped_line,
-                        }
+                            "text": stripped_line.decode("utf-8", errors="replace"),
+                        } 
                     )
+                    return matches
+
     except OSError:
         return []
 
