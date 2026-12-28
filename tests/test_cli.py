@@ -65,13 +65,13 @@ def run_cli(monkeypatch, capsys, api, fake_response):
                 raise AssertionError("the cli asked for more input than the test provided")
             return queued.pop(0)
 
-        def fake_scanWordlist(checked_value):
+        def fake_scan_wordlist(checked_value):
             scanned_values.append(checked_value)
             return wordlist
 
         monkeypatch.setattr("builtins.input", fake_input)
         monkeypatch.setattr("sys.argv", ["main.py", *argv])
-        monkeypatch.setattr(main, "scanWordlist", fake_scanWordlist)
+        monkeypatch.setattr(main, "scanWordlist", fake_scan_wordlist)
         exit_code = 0
         try:
             main.main()

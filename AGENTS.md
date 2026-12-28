@@ -142,7 +142,9 @@ so the flags still disable it. Add tests only when the user explicitly asks for 
 - Keep CI tooling (`pylint`, `bandit`, `pip-audit`, `detect-secrets`) out of `requirements.txt`;
   the workflows install pinned versions themselves so the runtime requirements stay minimal.
 - Keep the code clean for the CI checks: `main.py` needs a module docstring and a 10/10 pylint
-  score, and function names stay camelCase (the workflows pass naming regexes that allow it).
+  score, and its function names stay camelCase (the workflows pass naming regexes that allow it).
+  The same regexes only allow camelCase without underscores, so names in `tests/` stay snake_case
+  (`test_scan_wordlist_file_...`, not `test_scanWordlistFile_...`).
 
 ## Testing / verification
 
@@ -187,7 +189,8 @@ instead and let CI find the rest.
   reply to the restart question).
 - `lint` — pylint must reach 10/10 for `main.py` and for `tests/` (only `missing-function-docstring`,
   `redefined-outer-name` and `unused-argument` are disabled there), using the naming regexes the
-  workflow passes, which is what keeps camelCase function names allowed.
+  workflow passes: they allow the camelCase names of `main.py` and snake_case names everywhere else.
+  Asserting `not value` instead of `value == []` keeps C1803 quiet.
 - `security` — bandit reports no issues (`B101` is skipped because the asserts are the test suite),
   pip-audit finds no known vulnerability in `requirements.txt`, and detect-secrets finds nothing in
   the tracked files.
