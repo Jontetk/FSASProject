@@ -12,7 +12,7 @@ file in the local `wordlists/` folder, and prints a short summary of the hits.
   that merely contain the searched value
 - Queries **HaveIBeenPwned** with a SHA-1 k-anonymity range request, so the full hash of
   the input is never sent to the API
-- Runs both lookups concurrently with a `ThreadPoolExecutor(max_workers=2)`
+- Runs both lookups concurrently
 - Scans every file in the local `wordlists/` folder in parallel (one thread per file, up to
   eight) for a line that is exactly the checked value, and reports every hit with its file name
   and line number. The scan runs after the API calls and stops reading a file at its first hit,
@@ -62,10 +62,16 @@ file in the local `wordlists/` folder, and prints a short summary of the hits.
   and ignores every other file in that folder, so the lists you use never end up in git
 
 ## Setup
-
+### Windows
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+### Linux
+```bash
+python3 -m venv .venv
+source ./.venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -105,16 +111,6 @@ Your generated password is: k7#Qm2vXp!9Ls4Bz
 
 
 
-### Flags:
-
-- `--no-comb` skips the COMB lookup and reports HIBP only.
-- `--offline` skips both API calls, so no network access is used. The wordlist scan and the local
-  password requirements are still printed.
-- `--help` displays script information and the available flags, then exits.
-- `--version` prints `FSASProject version 1`, then exits.
-
-Non-interactive run (the script reads the value, the optional file name and the restart answer
-from stdin):
 
 
 ## How it works
@@ -134,9 +130,6 @@ from stdin):
 | `askForRestart()` | User input | Whether the script should check another value |
 | `saveReport(save_results, offline, no_comb, generate, results)` | File | Writes the same report to a file instead of to the terminal |
 | `main()` | — | Parses arguments, reads the input, runs the checks, prints results, optionally saves a report and repeats the run when the value did not pass all checks |
-
-`checkHIBP` SHA-1 hashes the input and sends only the first 5 hex characters; the returned
-range is scanned locally for the remaining suffix.
 
 The two api lookups run concurrently, and the wordlist scan starts after they are done. It is
 concurrent over the files instead: one thread per wordlist file, at most eight at a time.
@@ -173,7 +166,7 @@ Two GitHub Actions workflows run on every push and pull request:
 | Workflow | File | Jobs |
 | --- | --- | --- |
 | `CI` | [.github/workflows/ci.yml](.github/workflows/ci.yml) | `test` (pytest on Python 3.14 plus an offline CLI smoke run), `lint` (pylint), `security` (bandit, pip-audit, detect-secrets) |
-| `CodeQL` | [.github/workflows/codeql.yml](.github/workflows/codeql.yml) | GitHub's own Python analysis, also weekly; findings land in the Security tab instead of failing a job |
+| `CodeQL` | [.github/workflows/codeql.yml](.github/workflows/codeql.yml) | GitHub's own Python analysis, findings land in the Security tab instead of failing a job |
 
 What the checks do:
 
@@ -187,26 +180,10 @@ What the checks do:
 - **detect-secrets** — scans tracked files for leaked keys or tokens and fails on any hit.
 
 The CI tools are installed by the workflow with pinned versions instead of being added to
-`requirements.txt`, so the runtime requirements stay just `requests` and `pytest`. The same checks
-locally:
+`requirements.txt`, so the runtime requirements stay just `requests` and `pytest`.
 
-```powershell
-pip install "pylint==4.2.1" "bandit==1.9.4" "pip-audit==2.10.1" "detect-secrets==1.5.0"
 
-$rgx = '(([a-z_][a-z0-9_]{2,80})|([a-z][a-zA-Z0-9]{2,80})|(_[a-z0-9_]*))$'
-python -m pylint main.py --known-first-party=main --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --fail-under=10
 
-$env:PYTHONPATH = "."
-python -m pylint tests --known-first-party=main,conftest --function-rgx=$rgx --variable-rgx=$rgx --argument-rgx=$rgx --disable=missing-function-docstring,redefined-outer-name,unused-argument --fail-under=10
-
-bandit -r main.py tests -s B101
-pip-audit -r requirements.txt --strict
-git ls-files -z | xargs -0 detect-secrets-hook
-```
-
-`checkHIBP` hashes with `hashlib.sha1(..., usedforsecurity=False)`: the sha-1 digest is only the
-k-anonymity range key and never a security decision, which is what keeps bandit's `B324` quiet and
-lets the script run on FIPS-restricted Python builds.
 
 ## Notes
 
