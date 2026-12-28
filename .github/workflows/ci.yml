@@ -35,7 +35,7 @@ jobs:
 
       - name: Smoke test the command line
         run: |
-          printf "smoke-test-value\n\n" | python main.py --offline
+          printf "smoke-test-value\n\nn\n" | python main.py --offline
 
   lint:
     name: Lint (pylint)

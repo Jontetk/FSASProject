@@ -78,15 +78,15 @@ Målbilden är att verktyget, i båda lägena, ska gå från *fråga* till *besl
 | 2 | Ange längd, specialtecken och generera | Generator med parametrar: längd och specialtecken | Finns |
 | 3 | Ange användarnamn, lösenord eller epost | En inmatning som kan vara lösenord, e-post eller användarnamn | Finns |
 | 4 | Kolla mot vanliga lösenordsregler | Lokala regler: min längd, saknad stor bokstav/siffra/specialtecken, vanliga mönster | Delvis (min längd, stor bokstav, siffra och specialtecken finns; vanliga mönster saknas) |
-| 5 | Kör offline? | Växla mellan lokalt läge och API-läge | Delvis (`--offline` skippar API:er och visar lokala lösenordsregler; wordlists saknas) |
-| 6 | Gå igenom varje wordlist i mappen `wordlists` | Iterera lokala ordlistor och räkna träffar per lista | Saknas |
-| 7 | Finns indatan i wordlisten? / Kör vidare ändå? | Träff i en lista stoppar inte nödvändigtvis resten av kontrollerna | Saknas |
+| 5 | Kör offline? | Växla mellan lokalt läge och API-läge | Finns (`--offline` skippar båda API:erna; wordlists och lösenordsregler körs ändå) |
+| 6 | Gå igenom varje wordlist i mappen `wordlists` | Iterera lokala ordlistor och räkna träffar per lista | Finns (filerna direkt i `wordlists/` scannas parallellt, första träffen per fil rapporteras med filnamn och radnummer; undermappar ignoreras) |
+| 7 | Finns indatan i wordlisten? / Kör vidare ändå? | Träff i en lista stoppar inte nödvändigtvis resten av kontrollerna | Finns (en träff avbryter inga andra kontroller; efter avslutad omgång frågas om en ny kontroll ska göras) |
 | 8 | Jämför mot HIBP password API | SHA-1 k-anonym range-fråga | Finns |
 | 9 | Jämför mot proxynova comb | Exakta träffar och listor som *innehåller* värdet | Finns |
-| 10 | Hittat indatan? | Sammanfatta om någon källa gav träff | Delvis (antal skrivs ut, ingen samlad bedömning) |
+| 10 | Hittat indatan? | Sammanfatta om någon källa gav träff | Delvis (antal per källa skrivs ut; `checkFailed` samlar bedömningen som avgör om en ny omgång frågas, men ingen samlad varningsrad skrivs ut) |
 | 11 | Spara information om indata till fil? | Valbar rapport till fil utöver terminalen | Finns |
-| 12 | Skriv ut ID-krav / fynd i terminal | Tydlig rapport: vad som hittades + vilka krav ett nytt lösenord bör uppfylla | Finns (API-resultat, lösenordsregler och varningar) |
-| 13 | Blev det varningar? / Börja om? | Varningsnivå och omgångsloop för att kontrollera fler värden | Delvis (varningsnivå finns; omgångsloop saknas) |
+| 12 | Skriv ut ID-krav / fynd i terminal | Tydlig rapport: vad som hittades + vilka krav ett nytt lösenord bör uppfylla | Finns (API-resultat, wordlist-resultat, lösenordsregler och varningar) |
+| 13 | Blev det varningar? / Börja om? | Varningsnivå och omgångsloop för att kontrollera fler värden | Finns (varningsnivå per regel; omgångsloopen frågar "restart (Y/n)?" när värdet inte klarade alla kontroller) |
 
 ## 5. Avgränsning: mål och icke-mål
 
@@ -102,8 +102,9 @@ Målbilden är att verktyget, i båda lägena, ska gå från *fråga* till *besl
 ## 6. Definition of done för visionen
 
 * [x] `python main.py --offline` ger ett meningsfullt resultat utan nätverk.
-* [ ] `python main.py` ger resultat från både COMB, HIBP och wordlists.
+* [x] `python main.py` ger resultat från både COMB, HIBP och wordlists.
 * [ ] Träffar redovisas per källa plus en samlad varningsrad.
 * [x] Ett genererat lösenord kan skrivas ut och testas.
 * [x] Rapport kan sparas till fil utan att terminalutskriften ändras.
-* [x] Parsning och matchning testas i `tests/` med mockade svar.
+* [x] Parsning och matchning testas i `tests/` med mockade svar (även wordlist-matchningen, mot
+  tillfälliga wordlist-filer).

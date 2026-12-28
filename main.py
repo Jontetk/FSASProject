@@ -1,5 +1,6 @@
 """Command line checker that reports how exposed a password or username already is."""
 
+import os
 import sys
 import argparse
 import hashlib
@@ -15,7 +16,7 @@ def checkComb(pass_input: str):
 
     Args:
         str: An input to check against the api
-    
+
     Returns:
         tuple: The matches containing the exact same string and the ones that the string is a
             part of, or (-1, -1) when the api could not be reached or answered with an error.
@@ -46,7 +47,7 @@ def checkHIBP(pass_input: str):
 
     Args:
         str: An input to check against the api
-    
+
     Returns:
         int: The amount of matches, 0 when the value is absent from the returned range and -1
             when the api could not be reached or answered with an error.
@@ -71,6 +72,90 @@ def checkHIBP(pass_input: str):
         return -1
 
     return 0
+
+
+def scanWordlistFile(file_path: str, pass_input: str):
+    """
+    Scans one wordlist file for the input and stops at the first line that is the same as it.
+
+    The file is read as bytes because released wordlists mix utf-8 with
+    legacy single byte encodings, which makes a text read raise on the first illegal byte
+    sequence. The input is compared with its utf-8 and latin-1 encodings so both kinds of file
+    are matched, and only a matching line is decoded for printing.
+
+    Args:
+        file_path (str): Path of the wordlist file to read.
+        pass_input (str): The value to look for in the file.
+
+    Returns:
+        list: At most one dict with the file name, the line number and the matching line. The scan
+            stops at the first hit in the file, since one hit already says the value is leaked and
+            the files can be very large. An unreadable file returns an empty list instead of
+            stopping the scan.
+    """
+
+    search_values = [pass_input.encode("utf-8")]
+    try:
+        latin1_value = pass_input.encode("latin-1")
+    except UnicodeEncodeError:
+        latin1_value = None
+    if latin1_value is not None and latin1_value not in search_values:
+        search_values.append(latin1_value)
+
+    matches = []
+    try:
+        with open(file_path, "rb") as wordlist_file:
+            for line_number, raw_line in enumerate(wordlist_file, start=1):
+                stripped_line = raw_line.strip()
+                if line_number == 1:
+                    # Wordlist files frequently start with a byte order mark
+                    stripped_line = stripped_line.removeprefix(b"\xef\xbb\xbf")
+                if stripped_line in search_values:
+                    matches.append(
+                        {
+                            "file": os.path.basename(file_path),
+                            "line": line_number,
+                            "text": stripped_line.decode("utf-8", errors="replace"),
+                        }
+                    )
+                    return matches
+
+    except OSError:
+        return []
+
+    return matches
+
+def scanWordlist(pass_input: str):
+    """
+    Scans every file in the wordlist directory in parallel for the input.
+
+    Args:
+        pass_input (str): The value to look for in the wordlist files.
+
+    Returns:
+        list: At most one dict per scanned file with the file name, the line number and the
+            matching line, sorted by file name and line number, or None when the wordlist
+            directory is missing or contains no files to scan.
+    """
+
+    if not os.path.isdir("wordlists"):
+        return None
+
+    try:
+        files = [entry.path for entry in os.scandir("wordlists") if entry.is_file()]
+    except OSError:
+        return None
+
+    if not files:
+        return None
+
+    matches = []
+    with ThreadPoolExecutor(max_workers=min(8, len(files))) as executor:
+        for file_matches in executor.map(scanWordlistFile, files, [pass_input] * len(files)):
+            matches.extend(file_matches)
+
+    matches.sort(key=lambda match: (match["file"], match["line"]))
+    return matches
 
 
 def checkPasswordRequirements(pass_input: str):
@@ -194,6 +279,38 @@ def print_web_results(comb_matches, no_comb, hibp_matches):
     print("HIBP counts breaches where the checked password was exposed.")
 
 
+def print_wordlist_results(wordlist_matches):
+    """
+    Prints the wordlist hits and the file each one was found in.
+
+    Args:
+        wordlist_matches (list): Matches returned by scanWordlist, each holding the file name,
+            the line number and the matching line. None means the wordlist directory was missing
+            or held no files, which is printed as a note instead of the hits.
+    """
+
+    print("\nWordlist results")
+    print("-" * 30)
+
+    if wordlist_matches is None:
+        print("No wordlists available to scan")
+        print()
+        return
+
+    if not wordlist_matches:
+        print("No line in the wordlists files is the same as the checked value")
+        print()
+        return
+
+    matching_files = {match["file"] for match in wordlist_matches}
+    print(f"{'Wordlist matches':20}: {len(wordlist_matches)}")
+    print(f"{'Matching files':20}: {len(matching_files)}")
+    print()
+    for match in wordlist_matches:
+        print(f"{match['file']:24}: line {match['line']:>5}: {match['text']}")
+    print()
+
+
 def print_password_results(password_requirements):
     """
     Prints the password requirements check results.
@@ -246,17 +363,14 @@ def print_password_results(password_requirements):
         print("All password requirements are met.")
 
 
-def main():
+def parseArguments():
     """
-    Main function that handles the script,
+    Parses the command line arguments of the script.
 
-    It takes user input and sends it to the api functions
-    
+    Returns:
+        tuple: The offline flag and the no_comb flag.
     """
 
-    # Parses the arguments
-    offline = False
-    no_comb = False
     parser = argparse.ArgumentParser(
         description=(
             "Check a password, email or username against breach APIs and "
@@ -279,8 +393,93 @@ def main():
         version="FSASProject version 1",
     )
     args = parser.parse_args()
-    offline = args.offline
-    no_comb = args.no_comb
+
+    return args.offline, args.no_comb
+
+
+def checkFailed(comb_matches, hibp_matches, wordlist_matches, password_requirements):
+    """
+    Reports whether any of the checks found a problem with the checked value.
+
+    Args:
+        comb_matches (dict): Exact and near COMB match counts, None when the run was offline and
+            an empty dict when --no-comb disabled the COMB check. A count of -1 means the api was
+            unavailable and is not treated as a failure.
+        hibp_matches (int): The HIBP occurrence count, None when the run was offline and -1 when
+            that api was unavailable.
+        wordlist_matches (list): Matches returned by scanWordlist, None when no wordlist files
+            were scanned.
+        password_requirements (dict): Results returned by checkPasswordRequirements.
+
+    Returns:
+        bool: True when at least one source matched the value or a password rule was broken.
+    """
+
+    comb_hit = bool(comb_matches) and (comb_matches["exact"] > 0 or comb_matches["near"] > 0)
+    hibp_hit = hibp_matches is not None and hibp_matches > 0
+    wordlist_hit = bool(wordlist_matches)
+    rules_broken = password_requirements["broken_rules"] > 0
+
+    return comb_hit or hibp_hit or wordlist_hit or rules_broken
+
+
+def askForRestart():
+    """
+    Asks the user whether to check another value after a run that did not pass all checks.
+
+    Returns:
+        bool: True when the checker should run again.
+    """
+
+    restart = None
+    while restart is None:
+        restart_input = input("Your password did not pass all checks, restart (Y/n)? ").lower()
+        if restart_input in ("", "y"):
+            restart = True
+        elif restart_input == "n":
+            restart = False
+
+    return restart
+
+
+def saveReport(save_results: str, offline: bool, no_comb: bool, generate: bool, results: dict):
+    """
+    Prints the results of a run to a file instead of to the terminal.
+
+    Args:
+        save_results (str): Name of the file to write the report to.
+        offline (bool): Whether the run skipped the api checks.
+        no_comb (bool): Whether the run skipped the COMB check.
+        generate (bool): Whether the checked value was generated by the script.
+        results (dict): The comb_matches, hibp_matches, wordlist_matches and password_requirements
+            values of the run.
+    """
+
+    orig_stdout = sys.stdout
+    with open(save_results, "w", encoding="utf-8") as sys.stdout:
+        print("Results from password checker!")
+        if no_comb:
+            print("The checker was run with the --no-comb flag")
+        if offline:
+            print("The checker was run with the --offline flag")
+        if generate:
+            print("The checker generated a password")
+        if not offline:
+            print_web_results(results["comb_matches"], no_comb, results["hibp_matches"])
+        print_wordlist_results(results["wordlist_matches"])
+        print_password_results(results["password_requirements"])
+    sys.stdout = orig_stdout
+
+
+def main():
+    """
+    Main function that handles the script,
+
+    It takes user input and sends it to the check functions, and repeats the run when the checked
+    value did not pass all checks.
+    """
+
+    offline, no_comb = parseArguments()
 
     if not offline and not no_comb:
         print(
@@ -288,49 +487,57 @@ def main():
             "         Never enter a password you currently use anywhere.\n"
             "         Use --offline or --no-comb to disable the COMB check."
         )
-    pass_input = input(
-        "Enter the password, email or username to be checked, "
-        "leave empty to generate new password: "
-    )
-    generate = False
-    if not pass_input:
-        generate = True
-        pass_input = generate_password()
-        print(f"Your generated password is: {pass_input}")
-    password_requirements = checkPasswordRequirements(pass_input)
-    comb_matches = None
-    hibp_matches = None
-    if not offline:
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            comb_future = None
-            if not no_comb:
-                comb_future = executor.submit(checkComb, pass_input)
+    run = True
+    while run:
+        pass_input = input(
+            "Enter the password, email or username to be checked, "
+            "leave empty to generate new password: "
+        )
+        generate = False
+        if not pass_input:
+            generate = True
+            pass_input = generate_password()
+            print(f"Your generated password is: {pass_input}")
+        password_requirements = checkPasswordRequirements(pass_input)
+        comb_matches = None
+        hibp_matches = None
+        if not offline:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                comb_future = None
+                if not no_comb:
+                    comb_future = executor.submit(checkComb, pass_input)
 
-            hibp_future = executor.submit(checkHIBP, pass_input)
-            comb_matches = {}
-            if comb_future is not None:
-                comb_matches["exact"], comb_matches["near"] = comb_future.result()
-            hibp_matches = hibp_future.result()
+                hibp_future = executor.submit(checkHIBP, pass_input)
+                comb_matches = {}
+                if comb_future is not None:
+                    comb_matches["exact"], comb_matches["near"] = comb_future.result()
+                hibp_matches = hibp_future.result()
 
-        print_web_results(comb_matches, no_comb, hibp_matches)
-    print_password_results(password_requirements)
+            print_web_results(comb_matches, no_comb, hibp_matches)
 
+        wordlist_matches = scanWordlist(pass_input)
+        print_wordlist_results(wordlist_matches)
+        print_password_results(password_requirements)
 
-    save_results = input("If you want to save the results to file please enter file name: ")
-    if save_results:
-        orig_stdout = sys.stdout
-        with open(save_results,"w",encoding="utf-8") as sys.stdout:
-            print("Results from password checker!")
-            if no_comb:
-                print("The checker was run with the --no-comb flag")
-            if offline:
-                print("The checker was run with the --offline flag")
-            if generate:
-                print("The checker generated a password")
-            if not offline:
-                print_web_results(comb_matches, no_comb, hibp_matches)
-            print_password_results(password_requirements)
-        sys.stdout = orig_stdout
+        save_results = input("If you want to save the results to file please enter file name: ")
+        if save_results:
+            saveReport(
+                save_results,
+                offline,
+                no_comb,
+                generate,
+                {
+                    "comb_matches": comb_matches,
+                    "hibp_matches": hibp_matches,
+                    "wordlist_matches": wordlist_matches,
+                    "password_requirements": password_requirements,
+                },
+            )
+
+        if checkFailed(comb_matches, hibp_matches, wordlist_matches, password_requirements):
+            run = askForRestart()
+        else:
+            run = False
 
 if __name__ == "__main__":
     main()
