@@ -52,7 +52,7 @@ file in the local `wordlists/` folder, and prints a short summary of the hits.
 
 ## Requirements
 
-- Python 3
+- Python 3.9
 - `requests` (see `requirements.txt`)
 - `pytest` (also in `requirements.txt`) to run the test suite
 - Network access: both checks call live third-party APIs, so results are not deterministic
