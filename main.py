@@ -7,11 +7,7 @@ import hashlib
 import secrets
 import string
 from concurrent.futures import ThreadPoolExecutor
-try:
-    import requests
-except ModuleNotFoundError:
-    print("requests is required install it through pip!")
-    sys.exit(1)
+
 
 
 def checkComb(pass_input: str):
@@ -547,5 +543,20 @@ if __name__ == "__main__":
     if sys.version_info < (3, 9):
         print("This script requires python 3.9 or newer")
         sys.exit(1)
+    try:
+        import requests
+    except ModuleNotFoundError:
+        print("requests is required install it through pip!")
+        sys.exit(1)
 
     main()
+else:
+    # If the script is imported by something else, don't exit just warn
+    if sys.version_info < (3, 9):
+        print("This script requires python 3.9 or newer")
+        print("Use at your own risk!")
+    try:
+        import requests
+    except ModuleNotFoundError:
+        print("requests is required install it through pip!")
+        print("Use without it at your own risk!")
